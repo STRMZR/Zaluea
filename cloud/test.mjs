@@ -94,11 +94,12 @@ test('lead picks articles that matter, and both agents read them without storing
  const body='<nav><p>Read more about our many shipping newsletters and awards here today.</p></nav><div><p>Two tankers collided off the southern coast early Saturday, the coast guard said.</p><p>The main channel was closed to traffic while tugs worked nearby.</p><p>Officials are investigating what caused the collision between the two ships.</p></div>'+' '.repeat(3000)+'<p>A related story about a completely different ship that is not part of this one.</p>';
  assert.equal(story(body).length,3);
  const seen=[],get=async u=>{seen.push(u);return {ok:true,status:200,url:u,text:async()=>u.endsWith('robots.txt')?'User-agent: *\nDisallow: /admin/\nAllow: /':body}};
- const a=await readArticle(tank,{get});assert.equal(a.basis,'full');assert.ok(a.matters);assert.match(a.quote,/closed to traffic/);assert.match(a.reply,/investigating/);
+ const a=await readArticle(tank,{get});assert.equal(a.basis,'full');assert.match(a.quote,/closed to traffic/);assert.match(a.reply,/investigating/);
  assert.ok(!JSON.stringify(a).includes('southern coast early Saturday'),'only the two chosen quotes are kept');
  const row=present([{...tank,article:a}],[])[0];assert.equal(row.level,'important');assert.match(row.text,/read the full article/);assert.equal(row.talk.length,2);assert.match(row.review,/one publisher/);
  const bbc=await readArticle({...tank,url:'https://www.bbc.co.uk/news/articles/x'},{get,summary:'Short feed summary.'});assert.equal(bbc.basis,'summary');assert.equal(seen.filter(u=>u.includes('bbc')).length,0);
  assert.match(present([{...tank,article:bbc}],[])[0].text,/not the full article/);
+ const storm=present([{...tank,role:'World news',title:'US storm disrupts holiday travel',article:{basis:'summary',at:now,quote:'Flight delays and cancellations continue into Saturday.'}}],[])[0];assert.equal(storm.level,'important');
  const down=await readArticle(tank,{get:async u=>u.endsWith('robots.txt')?get(u):{ok:false,status:503}});assert.equal(down.basis,'none');assert.equal(down.tries,1);
 });
 test('robots rules are followed and unclear ones count as no',()=>{

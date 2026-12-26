@@ -50,6 +50,8 @@ const harm=/\b(?:injur\w+|killed|dead|died|missing|damaged?|leak\w*|spill\w*|fir
 const cause=/\b(?:because|caused? by|due to|investigat\w+|blamed|claimed responsibility|cause of|result of)\b/i;
 const ahead=/\b(?:expected to|is due to|are due to|until|scheduled|plans? to|will (?:be|remain|resume|continue|reopen))\b/i;
 const negative=/\b(?:no|not|never|without|denied|avoided)\b|n['’]t\b/i,words=s=>s.split(/\s+/).length;
+// Important only when a quoted line states a stoppage, closure or delay in a story about transport or energy.
+export const matters=(title,quotes)=>asset.test(title)&&quotes.some(s=>s&&effect.test(s)&&!negative.test(s));
 const asks=[[effect,'what is closed, stopped or delayed'],[cause,'why it happened'],[ahead,'what happens next'],[harm,'who was hurt or what was damaged']];
 // The manager and the lead each work from the whole article. The optional model only chooses between real sentences.
 export async function study(r,paragraphs,model,spend=()=>{}){
@@ -62,8 +64,7 @@ export async function study(r,paragraphs,model,spend=()=>{}){
  // The lead asks about the first thing the manager's line leaves out.
  const gap=asks.find(([re])=>!re.test(main)&&all.some(s=>re.test(s)))||asks.find(([re])=>!re.test(main))||asks[2];
  const found=ranked.filter(s=>s!==main&&gap[0].test(s)).slice(0,4),reply=found.length?await choose('lead',found):'',open=all.some(s=>s!==main&&gap[0].test(s));
- const hit=[main,reply].some(s=>effect.test(s)&&!negative.test(s));
- return {basis:'full',words:n,quote:main,ask:gap[1],reply,open,matters:hit&&asset.test(r.title),end:all.some(s=>ahead.test(s)),picks};
+ return {basis:'full',words:n,quote:main,ask:gap[1],reply,open,picks};
 }
 const rules=new Map();
 async function page(url,get){
