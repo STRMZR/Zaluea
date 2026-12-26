@@ -5,6 +5,7 @@ import {classify,gdelt,gdeltDue,readFile,stories,tidy} from './gdelt.mjs';
 import {bondIndex,daily,dollar,due,expected,history,rates,refresh,yields} from './prices.mjs';
 import {companies,context,fit,judge,newsCheck,run,rules,shock,simulate,study} from './market.mjs';
 import {drawdown,luck,score} from './metrics.mjs';
+import {updatePins} from './pins.mjs';
 import {fed} from '../meridian/feeds.mjs';
 // Worked out separately with NumPy.
 const EXPECT={"sharpe": 4.31, "sortino": 7.24, "vol": 9.83, "mdd": -1.2, "skew": -0.4, "kurt": -0.83, "beta": 2.0, "psr": 88};
@@ -27,6 +28,10 @@ test('GDELT keeps transport and energy stories that two outlets wrote separately
  await gdelt(s,dl,[],now);assert.deepEqual(got,['20261228170000','20261228171500','20261228173000','20261228174500']);
  assert.ok(!gdeltDue(s,now+3*60000),'nothing to ask for 3 minutes later');await gdelt(s,dl,[],now+12*60000);assert.deepEqual(got.slice(4),['20261228174500','20261228180000'],'only the late file and the next new one');
  got.push('x','x','x','x');await gdelt(s,dl,[],now+24*60000);assert.ok(s.done.includes('20261228174500'));assert.equal(new Set(s.done).size,s.done.length);
+});
+test('a stricter filter also clears old pins',()=>{
+ const old=t=>({id:t,title:t,role:'Shipping coverage',track:'vessels',links:[],pinnedAt:now,freshAt:now,releasedAt:now,strength:4,source:{title:t}});
+ assert.deepEqual(updatePins([old('Seven killed in Houthi drone strike on school'),old('Oil tanker struck by drone in Red Sea')],[],[],now).map(p=>p.id),['Oil tanker struck by drone in Red Sea']);
 });
 test('Federal Reserve feed keeps decisions and drops routine notices',()=>{
  const item=t=>'<item><title>'+t+'</title><link>https://www.federalreserve.gov/x.htm</link><pubDate>Wed, 09 Dec 2026 19:00:00 GMT</pubDate></item>';

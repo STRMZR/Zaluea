@@ -58,7 +58,7 @@ export const gdeltDue=(s,now=Date.now())=>gdeltFiles(s,now).length>0;
 export async function gdelt(s,download,covered,now=Date.now()){
  const files=gdeltFiles(s,now),done=new Set(s.done||[]),tried=Object.fromEntries(Object.entries(s.tried||{}).filter(([k])=>now-stampTime(k)<3*60*min));
  s.from??=files[0];
- let pool=(s.pool||[]).filter(r=>now-r.at<12*60*min),bad='';
+ let pool=(s.pool||[]).filter(r=>now-r.at<12*60*min&&classify(r.t)===r.role),bad='';
  for(const k of files){tried[k]=now;try{const f=readFile(await download(base+k+'.gkg.csv.zip'),stampTime(k));pool.push(...f.rows);s.read=f.total;done.add(k);s.latest=now}catch(e){if(!/HTTP 404/.test(e.message))bad=(e.cause?.code||e.message)+' for '+k}}
  s.done=[...done].sort().slice(-14);s.tried=tried;s.pool=pool.sort((a,b)=>a.at-b.at).slice(-1500);
  const out=stories(s.pool,s.value||[],covered,now);

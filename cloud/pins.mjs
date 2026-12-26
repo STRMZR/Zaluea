@@ -1,6 +1,7 @@
 // The lead pins a few key stories, keeps them at hand and attaches related releases as they arrive. Fixed rules, no model. AGPL-3.0-only.
 import {eligible,safeURL} from '../hosted/data.mjs';
 import {matters} from './read.mjs';
+import {classify} from './gdelt.mjs';
 const day=864e5,news=new Set(['World news','Maritime press','Executive statements','Transport releases','Shipping coverage','Energy coverage','Aviation coverage']),alerts=new Set(['Disaster alerts','Cyclones']);
 // Names that can tie two stories together, with one fixed point each. A pin sits at country or sea level, never at a guessed spot.
 const N=[['South Korea',/South Korea|Korean-flagged|\bKorea Coast Guard|\bBusan\b/,36,127.8],['North Korea',/North Korea|Pyongyang/,40,127],['Japan',/\bJapan|Tokyo\b/,36.5,138],['Taiwan',/\bTaiwan/,23.7,121],['China',/\bChina|\bChinese|Beijing/,35,104],['Philippines',/Philippine|Manila/,12.9,121.8],['Indonesia',/Indonesia/,-2.5,118],['Malacca Strait',/Malacca/,2.5,101.5],['Singapore',/Singapore/,1.35,103.8],['India',/\bIndian?\b(?! Ocean)/,22,79],['Bangladesh',/Bangladesh/,23.7,90.3],['Pakistan',/Pakistan/,30,69.5],['Australia',/Australia/,-25,134],
@@ -36,6 +37,8 @@ export function strength(r,links=0){
 }
 // The first place named in the headline, else in the quotes. Groups are shown at the country they are based in.
 function spot(r){const hits=N.map(([n,re,lat,lon])=>[n,lat,lon,r.title.search(re),words(r).search(re)]).filter(h=>h[4]>=0).sort((a,b)=>(home[a[0]]?1:0)-(home[b[0]]?1:0)||(a[3]<0?1e6+a[4]:a[3])-(b[3]<0?1e6+b[4]:b[3]))[0];return hits&&{place:home[hits[0]]||hits[0],lat:hits[1],lon:hits[2]}}
+// World coverage must still pass the current topic filter, so a stricter filter also clears old pins.
+const onTopic=r=>!/ coverage$/.test(r.role||'')||classify(r.title)===r.role;
 const small=(r,at)=>({id:r.id,title:String(r.title).slice(0,200),url:safeURL(r.url),role:r.role,track:r.track,releasedAt:r.releasedAt,at});
 function describe(p){
  const n=p.links.length,near=p.links.filter(l=>!l.pattern),far=n-near.length,pubs=new Set([p.role,...p.links.map(l=>l.role)]).size,t=p.traits;
@@ -45,13 +48,14 @@ function describe(p){
  return p;
 }
 export function updatePins(old,reports,items,now=Date.now(),max=5){
- const have=new Map(reports.map(r=>[r.id,r])),pool=[...items.map(x=>have.get(x.id)||x)].filter(r=>(news.has(r.role)||alerts.has(r.role)&&r.priority>=1)&&eligible(r,now));
+ const have=new Map(reports.map(r=>[r.id,r])),pool=[...items.map(x=>have.get(x.id)||x)].filter(r=>onTopic(r)&&(news.has(r.role)||alerts.has(r.role)&&r.priority>=1)&&eligible(r,now));
  // A pin lasts three days after its latest news, two weeks at most. Pattern matches do not extend it.
- let pins=(Array.isArray(old)?old:[]).filter(p=>p?.id&&Array.isArray(p.links)&&now-p.pinnedAt<14*day&&now-p.freshAt<3*day);
+ let pins=(Array.isArray(old)?old:[]).filter(p=>p?.id&&onTopic(p)&&Array.isArray(p.links)&&now-p.pinnedAt<14*day&&now-p.freshAt<3*day);
  const attach=(p,r)=>{
   if(r.id===p.id||p.links.some(l=>l.id===r.id||l.title===r.title))return false;const m=relation(p.source,r);if(!m)return false;
   p.links.push({...small(r,now),why:m.why,...(m.pattern?{pattern:true}:{}),...(m.same?{same:true}:{})});if(!m.pattern)p.freshAt=Math.max(p.freshAt,r.releasedAt);return true;
  };
+ for(const p of pins)p.links=p.links.filter(onTopic);
  for(const p of pins){const r=have.get(p.id);if(r?.article&&r.article.basis!=='none')p.source={title:r.title,article:{quote:r.article.quote,reply:r.article.reply}}}
  const count=r=>pool.filter(x=>x.id!==r.id&&relation(r,x)&&!relation(r,x).pattern).length;
  const fresh=pool.filter(r=>now-r.releasedAt<day&&!pins.some(p=>p.id===r.id||relation(p.source,r)?.same)).map(r=>({r,s:strength(r,count(r))})).filter(x=>x.s>=3).sort((a,b)=>b.s-a.s||b.r.releasedAt-a.r.releasedAt);
