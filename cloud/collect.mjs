@@ -8,14 +8,14 @@ const track=new Map(tracks.flatMap(t=>t.roles.map(r=>[r,t.id]))),skip=new Set(['
 export function newReleases(state,facts,now=Date.now()){
  const seen=state.seen??={},first=!Object.keys(seen).length,out=[];
  const passages=facts.filter(f=>f.role==='Tanker transits'&&!f.stale);
- const list=facts.filter(f=>!f.stale&&!skip.has(f.role)&&f.role!=='Tanker transits');
+ const list=facts.filter(f=>!f.stale&&!skip.has(f.role)&&f.role!=='Tanker transits'&&!/hurricane season runs/i.test(f.title));
  // PortWatch publishes all passages together, so they are one release.
  if(passages.length){const at=Math.max(...passages.map(f=>f.at));list.push({...passages[0],id:'IMF-'+new Date(at).toISOString().slice(0,10),at,priority:Math.max(...passages.map(f=>f.priority)),title:'PortWatch daily tanker counts for '+passages.length+' passages',remarks:passages.sort((a,b)=>b.priority-a.priority).map(f=>f.title).join('. ')})}
  for(const f of list){
   const sig=signature(f),was=seen[f.id];
   if(was?.sig===sig){was.last=now;continue}
   seen[f.id]={sig,last:now};
-  if(first&&now-f.at>6*36e5)continue; // The first run sets a baseline instead of reviewing a day of old notices.
+  if(first&&(now-f.at>6*36e5||f.role==='Airport disruptions'))continue; // The first run sets a baseline instead of reviewing a day of old notices.
   if(was&&(f.role==='Airport disruptions'||['superseded','cancelled'].includes(f.status)))continue; // The replacing notice is its own release.
   out.push({id:f.id,track:track.get(f.role),role:f.role,kind:was?'Updated':'New',title:f.title,remarks:f.remarks||f.description||'',status:f.status,replaces:f.replaces,priority:f.priority,releasedAt:f.at,ends:f.end,seenAt:now,url:f.url});
  }
@@ -26,7 +26,8 @@ async function main(dir){
  const now=Date.now(),min=60000,day=F.dateKey(now),wait=ms=>new Promise(r=>setTimeout(r,ms));
  fs.mkdirSync(dir,{recursive:true});
  const load=(f,d)=>{try{return JSON.parse(fs.readFileSync(dir+'/'+f,'utf8'))}catch{return d}},store=(f,v)=>fs.writeFileSync(dir+'/'+f,JSON.stringify(v));
- const state=load('state.json',{sources:{},history:{},seen:{}}),queue=load('queue.json',[]);
+ const format=2; // Raise when parsing changes, so old text is not re-queued as updates.
+ let state=load('state.json',{}),queue=load('queue.json',[]);if(state.format!==format){state={format,sources:{},history:{},seen:{}};queue=[]}
  async function get(url){
   const r=await fetch(url,{signal:AbortSignal.timeout(40000),headers:{'User-Agent':'MeridianPersonal/1.0',...(url.includes('digitraffic.fi')?{'Digitraffic-User':'MeridianPersonal/1.0'}:{})}});
   if(!r.ok)throw Error('HTTP '+r.status);const b=await r.text();if(b.length>25e6)throw Error('Size limit');return b;

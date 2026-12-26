@@ -123,3 +123,14 @@ test('phone access needs the pairing key, a local host name and a same-origin wr
   assert.ok(!(await go('/desk/data',me)).body.includes(desk.key));
  }finally{server.close();desk.close()}
 });
+test('live title format, FAA misspelling and routine altitude restrictions',()=>{
+ const rows=advisories(listing([
+  ['070','DCC','ATCSCC ADVZY 070 DCC 12/26/26 ROUTE RQD /FL NAME: MCO_ESCAPE CONSTRAINED AREA: ZJX VALID: ETD 261400 TO 261800','12:38'],
+  ['081','SFO/ZOA','ATCSCC ADVZY 081 SFO/ZOA 12/26/26 CDM GROUND DELAY PROGRAM','13:39'],
+  ['104','DCC','ATCSCC ADVZY 104 DCC 12/26/26 ROUTE RQD /FL NAME: MCO_ESCAPE CONSTRAINED AREA: ZJX VALID: ETD 261400 TO 262200','16:49']]),DAY);
+ assert.equal(rows[0].title,'ROUTE RQD /FL / NAME: MCO_ESCAPE / CONSTRAINED AREA: ZJX / VALID: ETD 261400 TO 261800');assert.equal(rows[0].start,T('14:00'));assert.equal(rows[1].element,'SFO');assert.equal(rows[1].title,'CDM GROUND DELAY PROGRAM');
+ rows[2].remarks='REPLACES ADZY 070. EXTENDS TIME. FLIGHT CREWS MUST COMPLY WITH ALL ALTITUDE RESTRICTIONS.';
+ const m=relate(rows).get(DAY+'-70');assert.equal(m.state,'superseded');
+ rows[2].title=rows[2].title.replace('MCO_ESCAPE','OTHER');assert.equal(relate(rows).get(DAY+'-70').basis,'explicit');
+ assert.equal(compile(ns(rows,T('17:00')),T('17:00')).facts.find(f=>f.id.endsWith('-104')).priority,1);
+});

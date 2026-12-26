@@ -17,6 +17,8 @@ export const cleanTrack=s=>String(s||'').replace(/[^\p{L}\p{N} .-]/gu,'').replac
 export const trackId=name=>'my-'+digest(name.toLowerCase());
 const matcher=name=>{const known=geo.find(([n])=>n.toLowerCase()===name.toLowerCase())||[['Miami',geo[0][1]]].find(([n])=>n.toLowerCase()===name.toLowerCase());
  return known?known[1]:new RegExp('(?<![\\p{L}\\p{N}])'+name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\p{L}\\p{N}])','iu')};
+// Route notices routinely mention altitude restrictions, so FAA text has its own narrower list.
+const faaSignificant=/special operations|\bclosure|\bclosed\b|evacuat|shutdown|suspen(?:ded|sion)|security/i;
 const significant=/special operations|closure|closed|evacuat|shutdown|suspend|strike|blockade|restrict|embargo|sanction|force majeure|supply disruption|hurricane|typhoon/i;
 // Several feeds from one agency are one publisher, so they cannot corroborate each other.
 const publisher=k=>({faa:'FAA',nas:'FAA',register:'FAA',transport:'US DOT',policy:'White House',hazards:'GDACS',storms:'NHC',world:'BBC',shipping:'Maritime Executive',ships:'Fintraffic',transits:'IMF'}[k]||(k?.startsWith('air')?'ADSB.lol':'EIA'));
@@ -37,7 +39,7 @@ export function compile(state,now=Date.now()){
  for(const x of routes){
   const link=threads.get(x.key),closed=['superseded','cancelled'].includes(link.state);
   const text=x.title+' '+(x.remarks||'');
-  const p=closed?0:link.state==='cancellation'?1:significant.test(text)?3:link.state==='active'&&/FCA RQD|ROUTE RQD|GROUND STOP|GROUND DELAY|AIRSPACE FLOW/.test(text)?1:0;
+  const p=closed?0:link.state==='cancellation'?1:faaSignificant.test(text)?3:link.state==='active'&&/FCA RQD|ROUTE RQD|GROUND STOP|GROUND DELAY|AIRSPACE FLOW/.test(text)?1:0;
   add('FAA routing','FAA-'+x.key,(x.element?x.element+' · ':'')+x.title,x.at,x.url,p,{source:'faa',remarks:x.remarks,start:x.start,end:x.end,extension:x.extension,
    thread:link.thread||undefined,status:link.state,by:link.by&&'FAA-'+link.by,replaces:link.replaces&&'FAA-'+link.replaces,basis:link.basis});
  }

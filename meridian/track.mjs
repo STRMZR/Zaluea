@@ -23,7 +23,7 @@ export function relate(rows){
   const mark=(old,state,basis)=>{const o=out.get(old.key);if(o.state==='cancelled')return;o.state=state;o.by=x.key;o.basis=basis};
   const body=[x.title,x.remarks,x.changes].filter(Boolean).join(' ');
   // Explicit reference: "REPLACES ADVZY 019", "CANCELS ADVZY 019".
-  for(const m of body.matchAll(/\b(REPLAC\w*|AMEND\w*|SUPERSED\w*|CANCEL\w*|CNX)\b[^.\d]{0,40}?\bADV(?:ZY|ISORY)\s*#?(\d{1,3})\b/gi)){
+  for(const m of body.matchAll(/\b(REPLAC\w*|AMEND\w*|SUPERSED\w*|CANCEL\w*|CNX)\b[^.\d]{0,40}?\bAD(?:V?ZY|VISORY)\s*#?(\d{1,3})\b/gi)){
    const old=done.findLast(o=>+o.num===+m[2]&&x.at-o.at<=day);if(!old)continue;
    const cancel=/^C/i.test(m[1]);
    mark(old,cancel?'cancelled':'superseded','explicit');

@@ -92,10 +92,12 @@ export function advisories(html,day){
   const link=r.match(/href="(\/adv\/adv_\w+\?adv_date=\d{8}&advn=(\d+))"/i);
   if(!link)continue;
   const cells=[...r.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(m=>clean(m[1]));
-  const clock=cells[4]?.match(/(\d\d:\d\d)$/)?.[1],title=cells[3]||'';
+  const clock=cells[4]?.match(/(\d\d:\d\d)$/)?.[1],raw=cells[3]||'',head=raw.match(/^ATCSCC ADVZY \d+ (\S+) \d+\/\d+\/\d+ /);
+  // Live titles carry a header and no slashes: "ATCSCC ADVZY 104 DCC 12/26/26 ROUTE RQD /FL NAME: X CONSTRAINED AREA: Y VALID: Z".
+  const title=(head?raw.slice(head[0].length):raw).replace(/\s*\/?\s*(NAME|CONSTRAINED AREA|VALID):/g,' / $1:').trim();
   if(!clock)continue;
   const times=title.match(/VALID:.*?(\d{6}) TO (\d{6})/i);
-  rows.push({key:day+'-'+link[2],num:cells[0],element:cells.slice(1,3).find(c=>/^[A-Z][A-Z0-9]{2,5}(?:\/Z[A-Z]{2})?$/.test(c)&&!c.startsWith('DCC'))?.split('/')[0],title,url:faa+link[1],at:Date.parse(day+'T'+clock+':00Z'),...(times?{start:parseDayTime(day,times[1]),end:parseDayTime(day,times[2])}:{})});
+  rows.push({key:day+'-'+link[2],num:cells[0],element:[head?.[1],...cells.slice(1,3)].filter(Boolean).find(c=>/^[A-Z][A-Z0-9]{2,5}(?:\/Z[A-Z]{2})?$/.test(c)&&!c.startsWith('DCC'))?.split('/')[0],title,url:faa+link[1],at:Date.parse(day+'T'+clock+':00Z'),...(times?{start:parseDayTime(day,times[1]),end:parseDayTime(day,times[2])}:{})});
  }
  if(!rows.length&&/advn=/.test(html))throw Error('FAA list format changed');
  return rows;
