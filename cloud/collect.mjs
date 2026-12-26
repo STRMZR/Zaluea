@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import * as F from '../meridian/feeds.mjs';
 import {compile,tracks} from '../meridian/reviewer.mjs';
+import {locate} from './places.mjs';
 import {signature} from '../meridian/track.mjs';
 const track=new Map(tracks.flatMap(t=>t.roles.map(r=>[r,t.id]))),skip=new Set(['Flight samples','Coastal AIS']);
 // Pure: turns compiled facts into releases not seen before. Kept separate so it can be tested.
@@ -52,7 +53,9 @@ async function main(dir){
   ...[['nas',0,F.nas],['hazards',0,F.rss],['storms',0,F.rss],['policy',0,F.rss],['transport',0,F.rss],['world',0,F.rss],['shipping',0,F.rss],['register',60*min,s=>F.register(JSON.parse(s))],['transits',360*min,F.transits]].map(([k,p,f])=>task(k,p,async()=>f(await get(F.feeds[k])))),
   (async()=>{for(const c of Object.keys(F.series)){await task(c,60*min,async()=>F.oil(await get(F.oilURL(c)),c));await wait(700)}})()
  ]);
- const view=compile(state,Date.now()),fresh=newReleases(state,view.facts);
+ const view=compile(state,Date.now()),fresh=newReleases(state,view.facts).map(f=>({...f,...locate(f,state.sources.hazards?.value)}));
+ // Everything in force right now, for the map.
+ store('current.json',{at:Date.now(),items:view.facts.filter(f=>!f.stale&&!['superseded','cancelled'].includes(f.status)&&!skip.has(f.role)).map(f=>({id:f.id,track:track.get(f.role),role:f.role,title:f.title,remarks:f.remarks||f.description||'',status:f.status,priority:f.priority,releasedAt:f.at,ends:f.end,url:f.url,...locate(f,state.sources.hazards?.value)}))});
  queue.push(...fresh);store('queue.json',queue);store('state.json',state);
  const health=Object.fromEntries(Object.entries(state.sources).map(([k,s])=>[k,{fetched:s.fetched,error:s.error,items:Array.isArray(s.value)?s.value.length:s.value?1:0}]));store('health.json',{at:Date.now(),health});
  for(const [k,h] of Object.entries(health))console.log((h.error?'FAIL ':'ok   ')+k+' '+(h.error||h.items+' items'));
