@@ -21,3 +21,22 @@ test('manager reviews one release, lead combines others, unsupported wording nev
  assert.equal(bad.mode,'Source text');assert.ok(!bad.report.includes('Cuba'));
  const md=page([{...r,brief:'<img src=x> [a](javascript:1)'},storm],{at:now,health:{faa:{},nas:{error:'HTTP 403'}}},'',0);assert.ok(!/[^\\]<img|[^\\]\[a/.test(md));assert.match(md,/1 of 2 sources/);
 });
+
+import {snapshot,eligible,safeURL} from '../hosted/data.mjs';
+test('phone maps current reports, links and conversation, filters changed or expired rows',()=>{
+ const a={id:'a',track:'airspace',title:'Route',releasedAt:now-1000,at:now,level:'important',report:'Route required',brief:'Airport brief',related:['b'],talk:[{q:'Check?',a:'Checked',at:now,ref:'b'}]};
+ const b={id:'b',track:'hazards',title:'Storm',releasedAt:now-3000,at:now-500,report:'Storm report',level:'routine'};
+ const page=items=>snapshot({at:now,items},[a,b,b],now);
+ const data=page([a,b]);assert.equal(data.reports.length,2);assert.equal(data.reports[0].posted,a.releasedAt);assert.equal(data.reports[0].text,a.report);assert.equal(data.ties[0].b,'b');assert.equal(data.talk.length,1);
+ for(const patch of [{ends:now},{title:'New version'},{status:'cancelled'},{releasedAt:now-4*864e5}]){
+  const x=page([a,{...b,...patch}]);assert.equal(x.ties.length,0);assert.equal(x.brief,null);assert.equal(x.talk.length,0);
+ }
+ assert.equal(eligible({...a,releasedAt:now-432e5},now),false);
+ assert.equal(eligible({...a,url:'https://test.org/2011/02/old'},now),false);
+ assert.equal(safeURL('javascript:alert(1)'),'');assert.equal(safeURL('https://'),'');
+});
+test('cloud follow-ups are answered by the requested role with guarded text',async()=>{
+ const q={id:'x',track:'airspace',role:'FAA routing',title:'Miami arrivals',priority:3,releasedAt:now};
+ const calls=[];const ai={id:'test',ask:async(s,i,schema,tier)=>{calls.push(tier);return schema.properties.answer?{answer:'Miami arrivals.'}:schema.properties.report?{report:'Miami arrivals.',question:'Miami arrivals?'}:{brief:'Miami arrivals.',related:[],question:'Check Miami?'}}};
+ const r=await reviewRelease(q,[],ai,()=>{});assert.equal(r.talk.length,2);assert.deepEqual(calls,['manager','lead','lead','manager']);
+});

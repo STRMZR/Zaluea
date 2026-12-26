@@ -1,9 +1,9 @@
 name: Meridian watcher
 # Timed runs only start once this file is on the main branch.
 on:
-  schedule: [{cron: '3-59/10 * * * *'}]
+  schedule: [{cron: '7,17,27,37,47,57 * * * *'}]
   workflow_dispatch:
-  push: {branches: [hosted-phone-app], paths: ['cloud/**', 'meridian/**', '.github/workflows/meridian.yml']}
+  push: {branches: [main, hosted-phone-app], paths: ['hosted/data.mjs', 'cloud/**', 'meridian/**', '.github/workflows/meridian.yml']}
 permissions: {contents: write}
 concurrency: {group: meridian, cancel-in-progress: false}
 jobs:

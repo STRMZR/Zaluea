@@ -1,4 +1,5 @@
 // Reads every feed directly, finds releases that are new since the last run, and queues each one for its manager. AGPL-3.0-only.
+import {activeRows,eligible} from '../hosted/data.mjs';
 import fs from 'node:fs';
 import * as F from '../meridian/feeds.mjs';
 import {compile,tracks} from '../meridian/reviewer.mjs';
@@ -6,13 +7,16 @@ import {locate} from './places.mjs';
 import {signature} from '../meridian/track.mjs';
 const track=new Map(tracks.flatMap(t=>t.roles.map(r=>[r,t.id]))),skip=new Set(['Flight samples','Coastal AIS']);
 // Pure: turns compiled facts into releases not seen before. Kept separate so it can be tested.
-export function newReleases(state,facts,now=Date.now()){
- const seen=state.seen??={},first=!Object.keys(seen).length,out=[];
+function candidates(facts){
  const passages=facts.filter(f=>f.role==='Tanker transits'&&!f.stale);
  const list=facts.filter(f=>!f.stale&&!skip.has(f.role)&&f.role!=='Tanker transits'&&!/hurricane season runs/i.test(f.title));
  // PortWatch publishes all passages together, so they are one release.
  if(passages.length){const at=Math.max(...passages.map(f=>f.at));list.push({...passages[0],id:'IMF-'+new Date(at).toISOString().slice(0,10),at,priority:Math.max(...passages.map(f=>f.priority)),title:'PortWatch daily tanker counts for '+passages.length+' passages',remarks:passages.sort((a,b)=>b.priority-a.priority).map(f=>f.title).join('. ')})}
- for(const f of list){
+ return list;
+}
+export function newReleases(state,facts,now=Date.now()){
+ const seen=state.seen??={},first=!Object.keys(seen).length,out=[];
+ for(const f of candidates(facts)){
   const sig=signature(f),was=seen[f.id];
   if(was?.sig===sig){was.last=now;continue}
   seen[f.id]={sig,last:now};
@@ -55,8 +59,9 @@ async function main(dir){
  ]);
  const view=compile(state,Date.now()),fresh=newReleases(state,view.facts).map(f=>({...f,...locate(f,state.sources.hazards?.value)}));
  // Everything in force right now, for the map.
- store('current.json',{at:Date.now(),items:view.facts.filter(f=>!f.stale&&!['superseded','cancelled'].includes(f.status)&&!skip.has(f.role)).map(f=>({id:f.id,track:track.get(f.role),role:f.role,title:f.title,remarks:f.remarks||f.description||'',status:f.status,priority:f.priority,releasedAt:f.at,ends:f.end,url:f.url,...locate(f,state.sources.hazards?.value)}))});
- queue.push(...fresh);store('queue.json',queue);store('state.json',state);
+ const current={at:Date.now(),items:candidates(view.facts).filter(f=>!f.stale&&!['superseded','cancelled'].includes(f.status)&&!skip.has(f.role)).map(f=>({id:f.id,track:track.get(f.role),role:f.role,title:f.title,remarks:f.remarks||f.description||'',status:f.status,priority:f.priority,releasedAt:f.at,ends:f.end,url:f.url,...locate(f,state.sources.hazards?.value)})).filter(r=>eligible(r))};
+ store('current.json',current);
+ queue=activeRows(current,[...fresh,...queue]);store('queue.json',queue);store('state.json',state);
  const health=Object.fromEntries(Object.entries(state.sources).map(([k,s])=>[k,{fetched:s.fetched,error:s.error,items:Array.isArray(s.value)?s.value.length:s.value?1:0}]));store('health.json',{at:Date.now(),health});
  for(const [k,h] of Object.entries(health))console.log((h.error?'FAIL ':'ok   ')+k+' '+(h.error||h.items+' items'));
  console.log(fresh.length+' new releases, '+queue.length+' waiting for review');
