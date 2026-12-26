@@ -108,10 +108,14 @@ export function detail(html){
 }
 // Labeled lines from the message body. Program notices have no REMARKS and carry their window only here.
 export function details(html,day){
- const body=(html.match(/<pre[^>]*>([\s\S]*?)<\/pre>/i)?.[1]||'').replace(/<[^>]*>/g,'');
+ const body=(html.match(/<pre[^>]*>([\s\S]*?)<\/pre>/i)?.[1]||'').replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ');
  const line=k=>clean(body.match(new RegExp('^[ \\t]*'+k+':[ \\t]*(.*)$','im'))?.[1]).slice(0,200);
  const program=[['Reason','IMPACTING CONDITION'],['Average delay','AVERAGE DELAY'],['Maximum delay','MAXIMUM DELAY'],['Comments','COMMENTS']].map(([n,k])=>[n,line(k)]).filter(x=>x[1]).map(x=>x.join(': ')).join('. ');
- const window=body.match(/EFFECTIVE TIME:?\s*(\d{6})\s*-\s*(\d{6})/i);
- return {remarks:detail(html)||program,reason:line('REASON')||undefined,extension:line('PROBABILITY OF EXTENSION')||undefined,changes:line('MODIFICATIONS')||undefined,
+ // Informational notices put their whole text under MESSAGE.
+ const message=clean(body.match(/^[ \t]*MESSAGE:\s*([\s\S]*?)(?=^[ \t]*(?:EVENT TIME|CONSTRAINED FACILITIES|EFFECTIVE TIME):|(?![\s\S]))/im)?.[1]).slice(0,600);
+ // The period a program or event covers is more useful than the period its message is valid.
+ const period=body.match(/(?:CUMULATIVE PROGRAM PERIOD|PROGRAM PERIOD|ARRIVALS ESTIMATED FOR|EVENT TIME):?\s*(\d\d)\/(\d{4})Z?\s*-\s*(\d\d)\/(\d{4})/i),effective=body.match(/EFFECTIVE TIME:?\s*(\d{6})\s*-\s*(\d{6})/i);
+ const window=period?[0,period[1]+period[2],period[3]+period[4]]:effective;
+ return {remarks:detail(html)||program||message,reason:line('REASON')||undefined,extension:line('PROBABILITY OF EXTENSION')||undefined,changes:line('MODIFICATIONS')||undefined,
   ...(window?{from:parseDayTime(day,window[1]),until:parseDayTime(day,window[2])}:{})};
 }

@@ -2,6 +2,7 @@
 import {activeRows,eligible} from '../hosted/data.mjs';
 import fs from 'node:fs';
 import {freeReview} from './free.mjs';
+import {present} from './plain.mjs';
 import {tracks,places} from '../meridian/reviewer.mjs';
 import {unsupported} from '../meridian/track.mjs';
 const S=p=>({type:'object',properties:p,required:Object.keys(p),additionalProperties:false}),str={type:'string'};
@@ -45,8 +46,8 @@ const link=r=>/^https?:\/\/[^\s()<>]+$/.test(r.url||'')?'[source]('+r.url+')':'n
 export function page(reports,health,note,waiting){
  const by=new Map(reports.map(r=>[r.id,r])),bad=Object.entries(health.health||{}).filter(([,h])=>h.error);
  return ['# Meridian reports','','Last check: '+when(health.at)+'. '+(Object.keys(health.health||{}).length-bad.length)+' of '+Object.keys(health.health||{}).length+' sources working.'+(bad.length?' Failing: '+bad.map(([k,h])=>esc(k+' ('+h.error+')')).join(', ')+'.':''),...(note?['','**'+esc(note)+'** '+waiting+' releases are waiting for review.']:[]),'','## From the lead','',
- ...(reports.filter(r=>r.level==='important').slice(0,30).flatMap(r=>['### '+esc(names.get(r.track)),'',esc(r.brief),'',...(r.related?.length?['Read together with: '+r.related.map(id=>by.get(id)).filter(Boolean).map(x=>esc(names.get(x.track))+' ('+link(x)+')').join(', '),'']:[]),'Released '+when(r.releasedAt)+', reviewed '+when(r.at)+' by '+({claude:'Claude',gpt:'GPT',qwen:'Qwen · extractive',rules:'source text'}[r.by]||r.by)+(r.rejected||r.leadRejected?' (unsupported AI wording was replaced)':'')+' · '+link(r),''])),
- '## Routine releases','',...reports.filter(r=>r.level==='routine').slice(0,80).map(r=>'- '+when(r.releasedAt)+' · '+esc(names.get(r.track))+': '+esc(r.report)+' '+link(r)),''].join('\n');
+ ...(reports.filter(r=>r.level==='important').slice(0,30).flatMap(r=>['### '+esc(r.headline||names.get(r.track)),'',esc(r.text||r.brief),'',...(r.related?.length?['Read together with: '+r.related.map(id=>by.get(id)).filter(Boolean).map(x=>esc(names.get(x.track))+' ('+link(x)+')').join(', '),'']:[]),'Released '+when(r.releasedAt)+', reviewed '+when(r.at)+' by '+({claude:'Claude',gpt:'GPT',qwen:'Qwen · extractive',rules:'source text'}[r.by]||r.by)+(r.rejected||r.leadRejected?' (unsupported AI wording was replaced)':'')+' · '+link(r),''])),
+ '## Routine releases','',...reports.filter(r=>r.level==='routine').slice(0,80).map(r=>'- '+when(r.releasedAt)+' · '+esc(names.get(r.track))+': '+esc(r.headline?r.headline+'. '+r.text:r.report)+' '+link(r)),''].join('\n');
 }
 async function main(dir){
  const load=(f,d)=>{try{return JSON.parse(fs.readFileSync(dir+'/'+f,'utf8'))}catch{return d}};
@@ -73,6 +74,7 @@ async function main(dir){
   }
  }finally{await model?.close()}
  reports=[...batch,...reports].sort((a,b)=>b.releasedAt-a.releasedAt).filter(r=>eligible(r)&&(r.level==='important'||Date.now()-r.releasedAt<864e5));
+ reports=present(reports,current.items);
  queue=[];
  console.log('Processed',batch.length,'releases with',batch.reduce((n,r)=>n+r.selections,0),'CPU selections in',Date.now()-started,'ms');
  const save=(f,v)=>fs.writeFileSync(dir+'/'+f,typeof v==='string'?v:JSON.stringify(v));

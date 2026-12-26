@@ -56,3 +56,25 @@ test('free reviewer restricts selection to evidence and skips models on routine 
  const broken=await freeReview(q,[],{select:async()=>99});assert.equal(broken.by,'rules');assert.equal(broken.report,r.report);
  const capped=await freeReview(q,[],cpu,()=>{throw Error('cap')});assert.equal(capped.by,'rules');assert.equal(roles.length,2);
 });
+
+import {plain,present,route} from './plain.mjs';
+import {lead} from '../hosted/data.mjs';
+import {details} from '../meridian/feeds.mjs';
+test('FAA messages and program periods are read, not just remarks',()=>{
+ const d=details('<pre>MESSAGE: SEVERAL OCEANIC ROUTES ARE CLOSED DUE TO VOLUME.\nUSERS SHOULD FILE ALTERNATE ROUTING.\n\nEVENT TIME: 26/1430 - 27/0000\nCONSTRAINED FACILITIES: ZNY\nEFFECTIVE TIME: 261100-270000\n</pre>','2026-12-26');
+ assert.equal(d.remarks,'SEVERAL OCEANIC ROUTES ARE CLOSED DUE TO VOLUME. USERS SHOULD FILE ALTERNATE ROUTING.');assert.equal(d.from,Date.parse('2026-12-26T14:30Z'));assert.equal(d.until,Date.parse('2026-12-27T00:00Z'));
+});
+test('plain wording keeps source facts, status and quotes without guessing',()=>{
+ const faa={role:'FAA routing',track:'airspace',at:now,releasedAt:now,url:'https://x.gov/1'},gdp={...faa,id:'g',title:'SFO · CDM GROUND DELAY PROGRAM',remarks:'Reason: STAFFING / STAFFING. Average delay: 107. Maximum delay: 346.'};
+ const p=plain(gdp);assert.match(p.text,/San Francisco.*short staffing.*1 hour 47 minutes, longest 5 hours 46 minutes.*No end time/);
+ assert.match(plain({...gdp,title:'SFO · CDM PROPOSED GROUND DELAY PROGRAM'}).text,/not in force/);
+ const mia=plain({...faa,title:'FCA RQD / NAME: FCA022:MIA_AND_SATS_VIA_DEEP_WATER / CONSTRAINED AREA: ZJX/ZMA / VALID: X',remarks:'SEE DYNAMIC LIST FOR UPDATES. THIS ROUTE IS FOR INTERNATIONAL ARRIVALS TO MIA AREA. IMPLEMENTED DUE TO SPECIAL OPERATIONS.'});
+ assert.equal(mia.headline,'Required route: Miami and nearby airports via deep water');assert.ok(mia.text.includes('“THIS ROUTE IS FOR INTERNATIONAL ARRIVALS TO MIA AREA. IMPLEMENTED DUE TO SPECIAL OPERATIONS.”'));assert.ok(!/Cuba|militar/i.test(mia.text));
+ assert.equal(route('FCA020:MIA_VIA_MOGAE'),'Miami via MOGAE');assert.ok(route('GA_TO_SUA').endsWith('SUA'));
+ assert.match(plain({...faa,title:'FCA RQD / NAME: X / CONSTRAINED AREA: CZY / VALID: Y'}).text,/Toronto/);
+ const nas={id:'n',role:'Airport disruptions',track:'airports',title:'SFO · other · 1 hour and 47 minutes average',at:now,releasedAt:now,url:'https://x.gov/2'};
+ assert.match(plain({...nas,title:'HNL · !HNL 11/428 HNL AD AP CLSD TO F-35 VTOL 2611261248-2712291800'}).text,/does not close.*Dec 29, 2027/);
+ const rows=present([{...gdp,was:{num:'081',ends:now,basis:'same name'},ends:now+36e5},nas],[nas]);
+ assert.equal(rows[0].level,'important');assert.equal(rows[0].links[0].id,'n');assert.match(rows[0].talk[0].a,/appears to replace.*moved from/);assert.match(rows[0].talk[1].a,/one source/);
+ assert.match(present([gdp],[])[0].talk[0].a,/No matching entry/);assert.match(lead(rows).text,/San Francisco \(107 minutes\)/);
+});
