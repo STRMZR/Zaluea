@@ -56,7 +56,7 @@ async function main(dir){
   const s=state.sources[k]??={};s.period=Math.max(period,30*min);
   if(s.next&&now<s.next-45000&&s.parser===parser)return;
   s.parser??=0;s.hold=0;
-  try{const v=await fn(s);if(v!=null)s.value=v;s.fetched=Date.now();s.error=null}catch(e){delete s.tags;s.error=String(e.cause?.code||e.message).slice(0,120)}
+  try{const v=await fn(s);if(v!=null)s.value=v;s.fetched=Date.now();s.error=null}catch(e){delete s.tags;s.error=String(e.cause?.code||e.message).slice(0,300)}
   s.parser=parser;s.next=now+Math.min(Math.max(period,s.hold||0),Math.max(period,60*min));
  }
  await Promise.all([
@@ -76,7 +76,7 @@ async function main(dir){
   (async()=>{for(const c of Object.keys(F.series)){await task(c,120*min,async s=>{const b=await get(F.oilURL(c),s);return b==null?null:F.oil(b,c)});if(state.sources[c].fetched>=now)await wait(700)}})()
  ]);
  const titles=['world','shipping'].flatMap(k=>state.sources[k]?.value||[]).map(x=>x.title);
- if(gdeltDue(state.sources.gdelt,now))await task('gdelt',3*min,s=>gdelt(s,download,titles,now));
+ if(gdeltDue(state.sources.gdelt,now))await task('gdelt',min,s=>gdelt(s,download,titles,now));
  const prices=load('prices.json',{}),book=load('paper.json',null);if(book?.start)prices.keep=new Date(book.start-400*864e5).toISOString().slice(0,10);
  const priced=await refresh(prices,get,now);store('prices.json',prices);if(priced.length)console.log('Prices: '+priced.join(', '));
  const view=compile(state,Date.now()),fresh=newReleases(state,view.facts).map(f=>({...f,...locate(f,state.sources.hazards?.value)}));

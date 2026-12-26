@@ -1,7 +1,7 @@
 // GDELT's 15-minute world news files, cut down to transport and energy stories that several outlets wrote up separately. AGPL-3.0-only.
 // Data: The GDELT Project, https://www.gdeltproject.org/
 import {inflateRawSync} from 'node:zlib';
-const min=60000,base='http://data.gdeltproject.org/gdeltv2/';
+const min=60000,base='https://data.gdeltproject.org/gdeltv2/';
 export const stampTime=s=>Date.UTC(+s.slice(0,4),s.slice(4,6)-1,+s.slice(6,8),+s.slice(8,10),+s.slice(10,12)),timeStamp=t=>new Date(t).toISOString().replace(/\D/g,'').slice(0,14);
 const kinds=[
  ['Shipping coverage',/\b(?:oil tankers?|tankers?|cargo ships?|container ships?|bulk carriers?|merchant (?:ships?|vessels?)|commercial (?:ships?|vessels?)|vessels?|shipping|seafarers?|ports?|strait|canal|red sea|hormuz|houthis?)\b/i],
@@ -45,15 +45,19 @@ export function stories(pool,old=[],covered=[],now=Date.now(),perDay=14,perRun=3
  const room=Math.min(perRun,perDay-out.filter(s=>now-s.at<864e5).length);
  return [...out,...fresh.sort((a,b)=>b.outlets-a.outlets||b.count-a.count).slice(0,Math.max(0,room))].sort((a,b)=>b.at-a.at);
 }
-// Asks for the index only when a new file should exist, then downloads only files not read yet.
-export async function gdelt(s,download,covered,now=Date.now()){
- const grab=async u=>{try{return await download(u)}catch(e){throw Error((e.cause?.code||e.message)+' for '+u.split('/').at(-1))}},index=(await grab(base+'lastupdate.txt')).toString('utf8'),last=index.match(/\/(\d{14})\.gkg\.csv\.zip/)?.[1];if(!last)throw Error('GDELT index unavailable');
- const have=s.stamp?stampTime(s.stamp):stampTime(last)-15*min,todo=[];
- for(let t=stampTime(last);t>have&&todo.length<4;t-=15*min)todo.unshift(t);
- let pool=(s.pool||[]).filter(r=>now-r.at<12*60*min),read=0,failed=0;
- for(const t of todo)try{const f=readFile(await grab(base+timeStamp(t)+'.gkg.csv.zip'),t);pool.push(...f.rows);read+=f.total}catch(e){failed++;if(todo.length===1)throw e}
- if(todo.length&&failed===todo.length)throw Error('GDELT files unavailable');
- s.stamp=last;s.pool=pool.slice(-1500);s.read=read||s.read;
- return stories(s.pool,s.value||[],covered,now);
+// Files are named by the clock, every 15 minutes. A new one can be missing for up to an hour, so it is tried again every 12 minutes for 2 hours, then skipped.
+export function gdeltFiles(s,now=Date.now()){
+ const newest=Math.floor((now-5*min)/(15*min))*15*min,done=new Set(s?.done||[]),tried=s?.tried||{},out=[];
+ for(let t=newest-(s?.done?.length?7:3)*15*min;t<=newest;t+=15*min){const k=timeStamp(t);if(!done.has(k)&&!(now-tried[k]<11.5*min))out.push(k)}
+ return out.slice(-4);
 }
-export const gdeltDue=(s,now=Date.now())=>!s?.stamp||now-stampTime(s.stamp)>=17*min;
+export const gdeltDue=(s,now=Date.now())=>gdeltFiles(s,now).length>0;
+export async function gdelt(s,download,covered,now=Date.now()){
+ const files=gdeltFiles(s,now),done=new Set(s.done||[]),tried=Object.fromEntries(Object.entries(s.tried||{}).filter(([k])=>now-stampTime(k)<3*60*min));
+ let pool=(s.pool||[]).filter(r=>now-r.at<12*60*min),bad='';
+ for(const k of files){tried[k]=now;try{const f=readFile(await download(base+k+'.gkg.csv.zip'),stampTime(k));pool.push(...f.rows);s.read=f.total;done.add(k);s.latest=now}catch(e){if(!/HTTP 404/.test(e.message))bad=(e.cause?.code||e.message)+' for '+k}}
+ s.done=[...done].sort().slice(-14);s.tried=tried;s.pool=pool.sort((a,b)=>a.at-b.at).slice(-1500);
+ const out=stories(s.pool,s.value||[],covered,now);
+ if(bad)throw Error(bad);if(s.latest?now-s.latest>2*60*min:Object.keys(tried).length>=8)throw Error('No new GDELT file for 2 hours');
+ return out;
+}

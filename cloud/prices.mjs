@@ -14,17 +14,19 @@ export function history(html,keep=520){
  const days=Object.keys(out).sort();if(days.length<30)throw Error('No price history found');return Object.fromEntries(days.slice(-keep).map(d=>[d,out[d]]));
 }
 // EIA daily page: the same series one business day later, plus the S&P 500 close.
+// The table names also appear in footnotes, so only a heading with a date right after it counts.
+const heading=(html,re)=>{for(const m of html.matchAll(re))if(/^[^\d]{0,90}\d{1,2}\/\d{1,2}\/\d{2,4}/.test(text(html.slice(m.index,m.index+900))))return m.index;return -1};
 export function daily(html){
  const out={},date=(from,label)=>{const m=html.slice(from,from+1500).replace(/<[^>]*>/g,' ').match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);if(!m)throw Error('No date for '+label);return iso(m[3].length===2?'20'+m[3]:m[3],m[1],m[2])};
- const at=html.search(/Wholesale Spot Petroleum/i);if(at<0)throw Error('EIA daily prices changed layout');const d=date(at,'energy');let product='';
- const end=html.slice(at).search(/Retail Petroleum|Financial Indicators|Energy Futures/i),part=html.slice(at,end>0?at+end:undefined);
+ const at=heading(html,/Wholesale Spot Petroleum/gi);if(at<0){const i=html.search(/Wholesale Spot Petroleum/i);throw Object.assign(Error('EIA daily prices changed layout'),{sample:html.slice(Math.max(0,i-200),i+4000)})}const d=date(at,'energy');let product='';
+ const rest=['Retail Petroleum','Financial Indicators','Energy Futures'].map(n=>html.indexOf(n,at+30)).filter(i=>i>0),end=rest.length?Math.min(...rest)-at:-1,part=html.slice(at,end>0?at+end:undefined);
  for(const [,r] of part.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)){
   const c=[...r.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(m=>text(m[1])).filter(Boolean),i=c.findIndex(x=>/^\$?\d+\.\d+$/.test(x));if(i<1)continue;
   if(i>1)product=c[i-2];const area=c[i-1],k=/crude/i.test(product)?/^WTI/i.test(area)?'WTI':/^Brent/i.test(area)?'BRENT':'':/heating/i.test(product)&&/NY|New York/i.test(area)?'HEATING':/diesel/i.test(product)&&/Gulf/i.test(area)?'DIESEL':/propane/i.test(product)&&/Belvieu/i.test(area)?'PROPANE':'';
   if(k)out[k]={d,v:num(c[i])};
  }
  if(!out.WTI&&!out.BRENT)throw Object.assign(Error('EIA daily prices unreadable'),{sample:part.slice(0,5000)});
- const f=html.search(/Financial Indicators/i),row=f>=0&&[...html.slice(f,f+9000).matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m=>text(m[1])).find(x=>/S&P 500/i.test(x)),v=row&&num(row.replace(/S&P 500/i,'').match(/[\d,]+\.\d+/)?.[0]);
+ const f=heading(html,/Financial Indicators/gi),row=f>=0&&[...html.slice(f,f+9000).matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m=>text(m[1])).find(x=>/S&P 500/i.test(x)),v=row&&num(row.replace(/S&P 500/i,'').match(/[\d,]+\.\d+/)?.[0]);
  if(v>500)try{out.SPX={d:date(f,'stocks'),v}}catch{}
  return out;
 }
@@ -53,7 +55,7 @@ export async function refresh(p,get,now=Date.now(),wait=ms=>new Promise(r=>setTi
  const s=p.series??={},m=p.meta??={},log=[],newest=k=>Object.keys(s[k]||{}).sort().at(-1)||'';
  const put=(k,o)=>{s[k]={...(s[k]||{}),...o};const ds=Object.keys(s[k]).sort();for(const d of ds.slice(0,-520))if(!p.keep||d<p.keep)delete s[k][d]};
  async function ask(name,want,keys,retry,fn){
-  const x=m[name]??={};if(x.v!==2){x.v=2;x.tried=0;delete x.tags}const before=keys.map(newest).join();if(!due(x,keys.map(newest).sort()[0],want,now,retry))return;x.tried=now;
+  const x=m[name]??={};if(x.v!==3){x.v=3;delete x.sample;x.tried=0;delete x.tags}const before=keys.map(newest).join();if(!due(x,keys.map(newest).sort()[0],want,now,retry))return;x.tried=now;
   try{await fn(x);x.error=null}catch(e){x.error=String(e.cause?.code||e.message).slice(0,120);if(e.sample)x.sample=e.sample}
   x.empty=keys.map(newest).join()===before?(x.empty||0)+1:0;log.push(name+(x.error?' failed: '+x.error:x.empty?' nothing new':' updated'));await wait(400);
  }

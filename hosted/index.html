@@ -135,7 +135,7 @@ const base='https://raw.githubusercontent.com/STRMZR/Zaluea/data/';
 let cache=null,working=false,error=false,expiry=Infinity;
 async function read(file){
  try{
-  const r=await fetch(base+file+'.json',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+  const r=await fetch(base+file+'.json?t='+Math.floor(Date.now()/3e4),{cache:'no-store',signal:AbortSignal.timeout(12000)});
   if(r.ok)return await r.json();
  }catch{}
  // Public GitHub Contents endpoint if raw content is temporarily unavailable.
