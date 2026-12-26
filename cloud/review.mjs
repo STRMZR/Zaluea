@@ -3,6 +3,7 @@ import {activeRows,eligible} from '../hosted/data.mjs';
 import fs from 'node:fs';
 import {freeReview} from './free.mjs';
 import {present} from './plain.mjs';
+import {readArticle,wanted} from './read.mjs';
 import {tracks,places} from '../meridian/reviewer.mjs';
 import {unsupported} from '../meridian/track.mjs';
 const S=p=>({type:'object',properties:p,required:Object.keys(p),additionalProperties:false}),str={type:'string'};
@@ -52,7 +53,7 @@ export function page(reports,health,note,waiting){
 async function main(dir){
  const load=(f,d)=>{try{return JSON.parse(fs.readFileSync(dir+'/'+f,'utf8'))}catch{return d}};
  let queue=load('queue.json',[]),reports=load('reports.json',[]),usage=load('usage.json',{}),note='';
- const current=load('current.json',{items:[]});
+ const current=load('current.json',{items:[]}),state=load('state.json',{});
  queue=activeRows(current,queue);
  reports=activeRows(current,reports).filter(r=>r.level==='important'||Date.now()-r.releasedAt<864e5);
  const day=new Date().toISOString().slice(0,10),limit=Number(process.env.MERIDIAN_MAX_CALLS||500);if(usage.day!==day)usage={day,calls:0};
@@ -60,7 +61,7 @@ async function main(dir){
  const started=Date.now(),deadline=started+210000;
  const spend=()=>{if(usage.calls>=limit||Date.now()>deadline)throw Error('Ranking budget reached');usage.calls++};
  let model;
- if(process.env.MERIDIAN_GGUF&&queue.some(q=>q.priority>=2)&&usage.calls<limit){
+ if(process.env.MERIDIAN_GGUF&&(queue.some(q=>q.priority>=2)||wanted(reports,current.items).length)&&usage.calls<limit){
   try{model=await (await import('./cpu/model.mjs')).start(process.env.MERIDIAN_GGUF)}
   catch{console.warn('CPU inference unavailable. Using source text.')}
  }
@@ -71,6 +72,15 @@ async function main(dir){
    if(!eligible(q))continue;
    const r=await freeReview(q,[...batch,...reports],model,spend);
    batch.unshift(r);
+  }
+  // Articles the lead wants: the manager reads the full text, then the lead does.
+  const summaries=new Map(['world','shipping'].flatMap(k=>state.sources?.[k]?.value||[]).map(x=>[x.url,x.summary]));
+  for(const q of wanted([...batch,...reports],current.items)){
+   if(Date.now()>deadline)break;
+   let r=[...batch,...reports].find(x=>x.id===q.id);if(!r){r=await freeReview({...q,kind:'New',seenAt:Date.now()},[],null);batch.unshift(r)}
+   r.article=await readArticle(r,{summary:summaries.get(r.url),model,spend});if(r.article.basis!=='none')r.at=r.article.at;
+   console.log('Article',r.article.basis,r.article.words||'',r.article.why||'',r.url);
+   await new Promise(z=>setTimeout(z,1500));
   }
  }finally{await model?.close()}
  reports=[...batch,...reports].sort((a,b)=>b.releasedAt-a.releasedAt).filter(r=>eligible(r)&&(r.level==='important'||Date.now()-r.releasedAt<864e5));

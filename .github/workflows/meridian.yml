@@ -24,7 +24,7 @@ jobs:
         timeout-minutes: 3
         continue-on-error: true
         run: |
-          node -e 'process.exit(require(process.argv[1]).some(q=>q.priority>=2)?0:1)' "$RUNNER_TEMP/data/queue.json" || exit 0
+          node -e 'process.exit(require(process.argv[1]).some(q=>q.priority>=2)?0:1)' "$RUNNER_TEMP/data/queue.json" || node cloud/read.mjs "$RUNNER_TEMP/data" || exit 0
           npm ci --prefix cloud/cpu --ignore-scripts --omit=optional --no-audit --no-fund
           curl -fsSL --retry 1 --max-time 90 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf' -o "$RUNNER_TEMP/model.gguf"
           echo "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db  $RUNNER_TEMP/model.gguf" | sha256sum -c -

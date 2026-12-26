@@ -83,3 +83,26 @@ test('plain wording keeps source facts, status and quotes without guessing',()=>
  assert.equal(rows[0].level,'important');assert.equal(rows[0].links[0].id,'n');assert.match(rows[0].talk[0].a,/appears to replace.*moved from/);assert.match(rows[0].talk[1].a,/one source/);
  assert.match(present([gdp],[])[0].talk[0].a,/No matching entry/);assert.match(lead(rows).text,/San Francisco \(107 minutes\)/);
 });
+
+import {allowed,interest,readArticle,story,wanted} from './read.mjs';
+test('lead picks articles that matter, and both agents read them without storing the text',async()=>{
+ const art=(id,title,o={})=>({id,role:'Maritime press',track:'vessels',title,priority:0,releasedAt:now-36e5,at:now-36e5,url:'https://maritime-executive.com/article/'+id,...o});
+ const tank=art('t','Coast Guard Responds After Tankers Collide Off Coast');
+ assert.ok(interest(tank)>=2);assert.ok(interest(art('p','Yard Secures Order from Wilson for Four Vessels'))<2);assert.equal(interest({...tank,role:'FAA routing'}),0);
+ assert.deepEqual(wanted([],[tank,art('p','Happy Holidays From The Port'),art('o','Tanker Attack Closes Port',{releasedAt:now-2*864e5})],now).map(x=>x.id),['t']);
+ assert.equal(wanted([{...tank,article:{basis:'full'}}],[tank],now).length,0);
+ const body='<nav><p>Read more about our many shipping newsletters and awards here today.</p></nav><div><p>Two tankers collided off the southern coast early Saturday, the coast guard said.</p><p>The main channel was closed to traffic while tugs worked nearby.</p><p>Officials are investigating what caused the collision between the two ships.</p></div>'+' '.repeat(3000)+'<p>A related story about a completely different ship that is not part of this one.</p>';
+ assert.equal(story(body).length,3);
+ const seen=[],get=async u=>{seen.push(u);return {ok:true,status:200,url:u,text:async()=>u.endsWith('robots.txt')?'User-agent: *\nDisallow: /admin/\nAllow: /':body}};
+ const a=await readArticle(tank,{get});assert.equal(a.basis,'full');assert.ok(a.matters);assert.match(a.quote,/closed to traffic/);assert.match(a.reply,/investigating/);
+ assert.ok(!JSON.stringify(a).includes('southern coast early Saturday'),'only the two chosen quotes are kept');
+ const row=present([{...tank,article:a}],[])[0];assert.equal(row.level,'important');assert.match(row.text,/read the full article/);assert.equal(row.talk.length,2);assert.match(row.review,/one publisher/);
+ const bbc=await readArticle({...tank,url:'https://www.bbc.co.uk/news/articles/x'},{get,summary:'Short feed summary.'});assert.equal(bbc.basis,'summary');assert.equal(seen.filter(u=>u.includes('bbc')).length,0);
+ assert.match(present([{...tank,article:bbc}],[])[0].text,/not the full article/);
+ const down=await readArticle(tank,{get:async u=>u.endsWith('robots.txt')?get(u):{ok:false,status:503}});assert.equal(down.basis,'none');assert.equal(down.tries,1);
+});
+test('robots rules are followed and unclear ones count as no',()=>{
+ const r='User-agent: *\nDisallow: /private/\nDisallow: /*?s=\nAllow: /private/open\nSitemap: x\n\nUser-agent: Other\nDisallow: /';
+ assert.ok(allowed(r,'/article/x'));assert.ok(!allowed(r,'/private/x'));assert.ok(allowed(r,'/private/open'));assert.ok(!allowed(r,'/a?s=1'));
+ assert.ok(!allowed('User-agent: MeridianPersonal\nDisallow: /','/a'));assert.ok(!allowed('# No text and data mining\nUser-agent: *\nAllow: /','/a'));assert.ok(allowed('','/a'));
+});

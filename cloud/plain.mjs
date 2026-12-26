@@ -41,6 +41,10 @@ export function plain(r){
  }
  const alert=t.match(/^(Green|Orange|Red) (.+)/);
  if(alert&&r.role==='Disaster alerts'||alert&&r.role==='Cyclones')return {headline:up(alert[2].replace(/ \(Magnitude ([\d.]+)M?, Depth: ?([\d.]+)km\)/,', magnitude $1').replace(/ \d\d\/\d\d\/\d{4}.*$/,'').replace(/ (?:notification|alert)\b/,'')),text:'GDACS rates this '+alert[1].toLowerCase()+', its '+{Green:'lowest',Orange:'middle',Red:'highest'}[alert[1]]+' alert level.'+quote(t)};
+ const a=r.article;
+ if(a?.basis==='full')return {headline:t,stop:a.matters,text:'The manager read the full article ('+a.words+' words). It says: “'+a.quote.replace(/[“”]/g,'"')+'”'};
+ if(a?.basis==='summary')return {headline:t,text:'From the publisher\'s own summary, not the full article: “'+a.quote.replace(/[“”]/g,'"')+'”'};
+ if(a&&a.tries>=3)return {headline:t,text:'Headline only. The article could not be read automatically.'};
  if(['World news','Maritime press','Executive statements','Transport releases'].includes(r.role)&&!m)return {headline:t,text:'Headline only. The watcher has not read the article.'};
  return {headline:t,text:said||t};
 }
@@ -52,6 +56,11 @@ export function present(reports,items){
   const talk=[],links=[];
   if(r.was?.num){const kept=!r.was.ends||!r.ends||r.was.ends===r.ends;talk.push({from:'lead',to:r.track,q:'What changed from FAA advisory '+r.was.num+'?',a:(r.was.basis==='same name'?'It has the same name, so it appears to replace it. ':'It replaces it. ')+(kept?'The published end time did not change.':'The end time moved from '+time(r.was.ends)+' to '+time(r.ends)+'.')})}
   if(p.delay>=60){const s=status.get(p.code);talk.push({from:'lead',to:s?'airports':r.track,q:'Does FAA airport status also show the '+p.where+' delay?',a:s?'Yes. It lists an average of '+span(s.p.status)+'; the notice said '+span(p.delay)+' when it was posted. Both come from the FAA, so this counts as one source.':'No matching entry in the latest check.',url:s?s.x.url:r.url});if(s&&here.has(s.x.id))links.push({id:s.x.id,why:'The same airport in two FAA lists. This is one source.'})}
-  return {...r,headline:p.headline.slice(0,140),text:p.text.slice(0,900),...(p.where?{place:p.where}:{}),delay:p.delay,level:urgent(r,p)?'important':'routine',links,talk:talk.map(m=>({url:r.url,...m,ref:r.id,at:r.at,done:r.at+1}))};
+  const a=r.article;let review;
+  if(a?.basis==='full'){
+   talk.push({from:'lead',to:r.track,q:'I want “'+r.title.slice(0,110)+'” read in full. What stands out?',a:'“'+a.quote+'”',at:a.at,done:a.at+1},{from:'lead',to:r.track,q:'I read it too. Does it say '+a.ask+'?',a:a.reply?'Yes: “'+a.reply+'”':a.open?'It touches on that. Open the source for the wording.':'I found nothing on that in the article.',at:a.at+2,done:a.at+3});
+   review='Read in full by the manager and the lead.'+(a.reply?' On '+a.ask+': “'+a.reply+'”':'')+' This is one publisher\'s account.';
+  }else if(a?.basis==='summary')talk.push({from:'lead',to:r.track,q:'What do we have on “'+r.title.slice(0,110)+'”?',a:'Only the publisher\'s summary. I do not open full articles on this site.',at:a.at,done:a.at+1});
+  return {...r,review,headline:p.headline.slice(0,140),text:p.text.slice(0,900),...(p.where?{place:p.where}:{}),delay:p.delay,level:urgent(r,p)?'important':'routine',links,talk:talk.map(m=>({url:r.url,...m,ref:r.id,at:m.at||r.at,done:m.done||r.at+1}))};
  });
 }

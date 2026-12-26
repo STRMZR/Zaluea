@@ -71,7 +71,7 @@ export function rss(xml){
  if(!/<(?:rss|feed)\b/i.test(xml))throw Error('Invalid XML feed');
  return [...xml.matchAll(/<(item|entry)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map(([,_,s])=>{
   const lat=tag(s,'geo:lat'),lon=tag(s,'geo:long');
-  return {title:tag(s,'title').slice(0,260),url:http(tag(s,'link')||clean(s.match(/<link[^>]+href="([^"]+)"/)?.[1])),at:Date.parse(tag(s,'pubDate')||tag(s,'updated')),type:tag(s,'gdacs:eventtype'),level:tag(s,'gdacs:alertlevel'),...(lat&&lon&&valid(+lat,+lon)?{lat:+lat,lon:+lon}:{})};
+  return {title:tag(s,'title').slice(0,260),url:http(tag(s,'link')||clean(s.match(/<link[^>]+href="([^"]+)"/)?.[1])),at:Date.parse(tag(s,'pubDate')||tag(s,'updated')),type:tag(s,'gdacs:eventtype'),level:tag(s,'gdacs:alertlevel'),...(/^https?:\/\/(?:www\.)?(?:bbc|maritime-executive)\.co/.test(tag(s,'link'))?{summary:tag(s,'description').slice(0,300)}:{}),...(lat&&lon&&valid(+lat,+lon)?{lat:+lat,lon:+lon}:{})};
  }).filter(x=>x.title&&Number.isFinite(x.at)).sort((a,b)=>b.at-a.at).slice(0,160);
 }
 export function nas(xml){
