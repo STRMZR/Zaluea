@@ -6,10 +6,12 @@ Read this first, then CLAUDE.md for the computer version and the watcher. Do not
 
 A phone-first live map. Each time a source posts a release, that topic's manager agent reviews it, writes a short report and sends it to the lead agent. The lead tells the user what matters, combined with other managers' reports where they are useful together. It must work without the user's computer. Free sources with no signup for the data. Claude first, GPT interchangeable. Current material only, never old pages.
 
+hosted/ is an exact copy of the live artifact, version 1798311390-7e99, 2026-12-26 18:56 UTC. The user also edits the artifact directly in Claude, so ask whether it has changed since.
+
 Two pages, both already built in hosted/index.html:
 
 - Map: full screen, each manager's report pops up at its place as it is written, dashed lines join reports the lead combined.
-- Agents: managers below, lead above, and each finished report physically travels up its line to the lead.
+- Agents: managers below, lead above, and each finished report physically travels up its line to the lead. Under it is a chat-style feed, oldest first: reports, the lead's briefs, and questions between agents. The lead and the managers can ask each other to check or add something, and the one asked answers in the feed. Near-duplicate reports and questions are merged.
 
 ## Where things are
 
@@ -24,7 +26,7 @@ Two pages, both already built in hosted/index.html:
 hosted/index.html depends on `window.claude`, which exists only in a Claude artifact:
 
 - `claude.use("sample")` calls Claude on the viewer's plan. It writes the reports and runs web search.
-- `claude.use("db")` stores `releases/current` (input), `map/state` (reports, brief, ties, done, last, stat) and `tracks/{id}`.
+- `claude.use("db")` stores `releases/current` (input), `map/state` (reports, brief, ties, done, last, stat, talk; talk holds the questions and answers) and `tracks/{id}`.
 
 Opened anywhere else the page loads, says it is not connected and shows no reports. To run it elsewhere, replace those two calls. Nothing else in the page is tied to Claude.
 
@@ -39,7 +41,7 @@ Make it automatic and independent of Claude's hosting:
 
 ## Rules that must survive
 
-- Drop anything old. Web items need a publish date within 3 days, a link the search returned, and no older month in the address. Releases stop showing when they end; FAA program notices with no end time stop after 12 hours.
+- Drop anything old. Web items need a publish date within 3 days, a link the search returned, and no older month in the address. Routine reports leave the map after a day; important ones stay up to 3 days and are marked older. Releases stop showing when they end; FAA program notices with no end time stop after 12 hours.
 - unsupported() rejects numbers, places and causal wording that the source text does not contain. One retry, then the source's own words. Keep it on both managers and lead.
 - Several feeds from one agency count as one source. Sharing a place or time is not a link. Never infer military action, motive, destination or cause. FAA advisory 2026-12-26 #019 covers Miami arrivals and special operations and does not mention Cuba.
 - Feed and model text is untrusted: insert it with textContent, and link only http(s) addresses.
@@ -49,7 +51,7 @@ Make it automatic and independent of Claude's hosting:
 ## Verified and not verified
 
 - Verified live: all 15 sources from GitHub, and 12 releases reviewed by real Claude in the artifact on 2026-12-26.
-- Tested with stand-ins only: GPT, Ollama, cloud/review.mjs with a real key, the lead's second try, and the Agents page animation.
+- Tested with stand-ins only: GPT, Ollama, cloud/review.mjs with a real key, and cloud/review.mjs has no agent-to-agent questions yet, which the page does have. The lead's second try and the page animation were also tested with stand-ins only.
 - FAA cancellation wording is assumed. No real cancellation has been seen yet.
 
 Run `node --test meridian/test.mjs cloud/test.mjs` with Node 24 before pushing. A push to `hosted-phone-app` that touches cloud/, meridian/ or the workflow starts a real watcher run.
