@@ -55,7 +55,7 @@ export function study(k,S,ctx={}){
  for(const [code,sg] of Object.entries(b.stocks||{})){const x=ctx.stocks?.[code];if(x?.surprise!=null)facts.push({name:x.name+' stocks',value:(x.delta>0?'+':'')+(x.delta/1000).toFixed(1)+'M barrels this week, usual '+(x.usual>0?'+':'')+(x.usual/1000).toFixed(1)+'M',pull:+clamp(sg*x.surprise/2).toFixed(2)})}
  if(b.passages&&ctx.passages!=null)facts.push({name:'Tankers through key passages',value:(ctx.change>0?'+':'')+ctx.change+'% against the week before',pull:+clamp(-b.passages*ctx.passages).toFixed(2)});
  const supply=facts.length?mean(facts.map(x=>x.pull)):null,got=move(me,5),implied=f?sum(Object.entries(f.by).map(([d,m])=>m.beta*(move(S[d],5)??0))):null;
- return {k,name:b.name,unit:b.unit,price:l.v,date:l.d,day:pc(move(me,1)),week:pc(got),month:pc(move(me,20)),vol:+(100*vol(me)*Math.sqrt(252)).toFixed(0),sigma:vol(me,60)||vol(me),z3:zmove(me,3),drivers:rows,facts,r2:f&&+f.r2.toFixed(2),gap:implied==null?null:pc(got-implied),related:+related.toFixed(2),trend:+trend.toFixed(2),supply:supply==null?null:+supply.toFixed(2)};
+ return {k,name:b.name,unit:b.unit,spark:days(me).slice(-60).map(d=>+me[d].toPrecision(5)),price:l.v,date:l.d,day:pc(move(me,1)),week:pc(got),month:pc(move(me,20)),vol:+(100*vol(me)*Math.sqrt(252)).toFixed(0),sigma:vol(me,60)||vol(me),z3:zmove(me,3),drivers:rows,facts,r2:f&&+f.r2.toFixed(2),gap:implied==null?null:pc(got-implied),related:+related.toFixed(2),trend:+trend.toFixed(2),supply:supply==null?null:+supply.toFixed(2)};
 }
 const pc=x=>x==null?null:+(100*(Math.exp(x)-1)).toFixed(1);
 // Turns a story into which markets it should move and why. Unclear or conflicting stories return no direction.
