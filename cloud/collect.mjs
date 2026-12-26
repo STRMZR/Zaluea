@@ -84,7 +84,7 @@ async function main(dir){
  // Keep what a replaced notice said, so the change can be stated from the source.
  const notices=new Map((state.sources.faa?.value||[]).map(x=>['FAA-'+x.key,x]));
  for(const f of view.facts){const p=notices.get(f.replaces);if(p)f.was={num:p.num,ends:p.end,title:p.title,basis:f.basis||'stated'}}
- const current={at:Date.now(),items:candidates(view.facts).filter(f=>!f.stale&&!['superseded','cancelled'].includes(f.status)&&!skip.has(f.role)).map(f=>({id:f.id,track:track.get(f.role),role:f.role,title:f.title,remarks:f.remarks||f.description||'',status:f.status,replaces:f.replaces,was:f.was,priority:f.priority,releasedAt:f.at,ends:f.end,url:f.url,...(notices.get(f.id.slice(4))?.flow?{flow:notices.get(f.id.slice(4)).flow}:{}),...locate(f,state.sources.hazards?.value)})).filter(r=>eligible(r))};
+ const current={at:Date.now(),items:candidates(view.facts).filter(f=>!f.stale&&!['superseded','cancelled'].includes(f.status)&&!skip.has(f.role)).map(f=>({id:f.id,track:track.get(f.role),role:f.role,title:f.title,remarks:f.remarks||f.description||'',status:f.status,replaces:f.replaces,was:f.was,priority:f.priority,releasedAt:f.at,ends:f.end,url:f.url,...(notices.get(f.id)?.flow?{flow:notices.get(f.id).flow}:{}),...locate(f,state.sources.hazards?.value)})).filter(r=>eligible(r))};
  store('current.json',current);
  queue=activeRows(current,[...fresh,...queue]);store('queue.json',queue);store('state.json',state);
  const health=Object.fromEntries(Object.entries(state.sources).map(([k,s])=>[k,{fetched:s.fetched,error:s.error,items:Array.isArray(s.value)?s.value.length:s.value?1:0}]));store('health.json',{at:Date.now(),health});
