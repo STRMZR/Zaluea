@@ -5,6 +5,7 @@ import {freeReview} from './free.mjs';
 import {present} from './plain.mjs';
 import {readArticle,wanted} from './read.mjs';
 import {relation,updatePins} from './pins.mjs';
+import {clue} from './why.mjs';
 import {tracks,places} from '../meridian/reviewer.mjs';
 import {unsupported} from '../meridian/track.mjs';
 const S=p=>({type:'object',properties:p,required:Object.keys(p),additionalProperties:false}),str={type:'string'};
@@ -54,7 +55,7 @@ export function page(reports,health,note,waiting){
 async function main(dir){
  const load=(f,d)=>{try{return JSON.parse(fs.readFileSync(dir+'/'+f,'utf8'))}catch{return d}};
  let queue=load('queue.json',[]),reports=load('reports.json',[]),usage=load('usage.json',{}),note='';
- const current=load('current.json',{items:[]}),state=load('state.json',{}),pinned=load('pins.json',[]);
+ const current=load('current.json',{items:[]}),state=load('state.json',{}),pinned=load('pins.json',[]),why=load('why.json',null);
  queue=activeRows(current,queue);
  reports=activeRows(current,reports).filter(r=>r.level==='important'||Date.now()-r.releasedAt<864e5);
  const day=new Date().toISOString().slice(0,10),limit=Number(process.env.MERIDIAN_MAX_CALLS||500);if(usage.day!==day)usage={day,calls:0};
@@ -76,7 +77,7 @@ async function main(dir){
   }
   // Articles the lead wants: the manager reads the full text, then the lead does.
   const summaries=new Map(['world','shipping'].flatMap(k=>state.sources?.[k]?.value||[]).map(x=>[x.url,x.summary]));
-  for(const q of wanted([...batch,...reports],current.items,Date.now(),4,x=>pinned.some(p=>{const m=p.source&&relation(p.source,x);return m&&!m.pattern})?1:0)){
+  for(const q of wanted([...batch,...reports],current.items,Date.now(),4,x=>pinned.some(p=>{const m=p.source&&relation(p.source,x);return m&&!m.pattern})||clue(why,x)?1:0)){
    if(Date.now()>deadline)break;
    let r=[...batch,...reports].find(x=>x.id===q.id);if(!r){r=await freeReview({...q,kind:'New',seenAt:Date.now()},[],null);batch.unshift(r)}
    r.article=await readArticle(r,{summary:summaries.get(r.url),model,spend});if(r.article.basis!=='none')r.at=r.article.at;

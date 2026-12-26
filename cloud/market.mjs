@@ -4,7 +4,7 @@ import {traits} from './pins.mjs';
 import {score} from './metrics.mjs';
 const day=864e5,clamp=(x,a=-1,b=1)=>Math.max(a,Math.min(b,x)),sum=a=>a.reduce((x,y)=>x+y,0),mean=a=>a.length?sum(a)/a.length:0,sd=a=>{if(a.length<2)return 0;const m=mean(a);return Math.sqrt(sum(a.map(x=>(x-m)**2))/(a.length-1))};
 export const nyDate=t=>new Date(t).toLocaleDateString('en-CA',{timeZone:'America/New_York'});
-export const rules={start:10000,risk:.01,cap:.25,gross:1,oil:.5,cost:.001,hold:15,stop:3,enter:.35,maxOpen:6,fresh:8};
+export const rules={start:10000,risk:.01,cap:.25,gross:1,oil:.5,cost:.001,hold:15,stop:3,enter:.35,maxOpen:6,fresh:8,fadeAt:1.5,fadeHold:7,fadeRisk:.005,fadeEnter:.25};
 const oil=['WTI','BRENT','GASOLINE','DIESEL','HEATING','JET'];
 // What an experienced trader would look at next to each market, the direction it normally pulls, and why.
 export const book={
@@ -80,14 +80,30 @@ export function shock(r){
 // News, related markets, trend and supply each get a say. News alone is never enough.
 export function judge(k,impact,v){
  const dir=Math.sign(impact),parts=[['News',impact,.4],['Related markets',v.related,.25],['Trend',v.trend,.15],...(v.supply==null?[]:[['Supply data',v.supply,.2]])],W=sum(parts.map(p=>p[2]));
- const ran=v.z3==null?0:Math.max(0,dir*v.z3-1.5),total=clamp(sum(parts.map(p=>p[1]*p[2]))/W-dir*Math.min(.3,ran*.2)),others=parts.slice(1),agree=others.filter(p=>dir*p[1]>=.15).length,against=others.filter(p=>dir*p[1]<=-.5);
+ const ran=v.z3==null?0:Math.max(0,dir*v.z3-rules.fadeAt),total=clamp(sum(parts.map(p=>p[1]*p[2]))/W-dir*Math.min(.3,ran*.2)),others=parts.slice(1),agree=others.filter(p=>dir*p[1]>=.15).length,against=others.filter(p=>dir*p[1]<=-.5);
  let no='';
  if(Math.abs(impact)<.4)no='The news is too weak or unclear for this market.';
  else if(ran>0)no='The price already moved unusually far in that direction.';
  else if(against.length)no=against.map(p=>p[0]).join(' and ')+' point'+(against.length>1?'':'s')+' strongly the other way.';
  else if(agree<2)no='Only '+agree+' of '+others.length+' other checks agree. It needs 2.';
  else if(dir*total<rules.enter)no='The combined score is too low.';
- return {k,dir,total:+total.toFixed(2),parts:parts.map(([n,x])=>({n,v:+(+x).toFixed(2)})),no};
+ return {k,dir,total:+total.toFixed(2),parts:parts.map(([n,x])=>({n,v:+(+x).toFixed(2)})),no,priced:Math.abs(impact)>=.4&&ran>0};
+}
+// How this market behaved after past moves this sharp: how often it came back over the next five days, and by how much after costs. Uses only prices already published.
+export function reversals(o,R=rules){
+ const ds=days(o),x=ds.map(d=>Math.log(o[d])),r=x.map((v,i)=>i?v-x[i-1]:0),out=[];
+ for(let i=63;i+5<ds.length;i++){const s=sd(r.slice(i-60,i)),z=s?(x[i]-x[i-3])/(s*Math.sqrt(3)):0;if(Math.abs(z)<R.fadeAt)continue;out.push(-Math.sign(z)*(x[i+5]-x[i])-2*R.cost);i+=4}
+ return {n:out.length,hit:out.length?out.filter(v=>v>0).length/out.length:0,avg:mean(out)};
+}
+// Mean reversion: the news is already in the price, so bet on part of the move coming back. dir is the way the news pushed the price.
+export function fade(o,v,series,{seen=true,lasting=''}={},R=rules){
+ const past=reversals(series,R),wk=v.sigma*Math.sqrt(5)*100,ran=Math.abs(move(series,3)),raw=[['Size of the move',clamp(o.dir*v.z3/3),.5],['Went further than related markets',v.gap==null||!wk?0:clamp(o.dir*v.gap/wk),.2],['Past moves like this came back',past.n?clamp((past.hit-.5)*5):0,.2],['Supply data',v.supply==null?0:clamp(-o.dir*v.supply),.1]],score=sum(raw.map(p=>p[1]*p[2]));
+ let no='';
+ if(!seen)no='The price ran before this news came out. It waits for prices that include the news.';
+ else if(lasting)no='The news is priced in, but the lead sees a lasting cause ('+lasting+'), so it does not bet against the move.';
+ else if(score<R.fadeEnter)no='The news is priced in, but the case for a pullback is too weak.';
+ const weak=past.n<15||past.hit<.5||past.avg<=0; // The record of this market argues against it, so the bet is halved.
+ return {k:o.k,dir:-o.dir,style:'fade',risk:R.fadeRisk*(weak?.5:1),weak,total:+(-o.dir*score).toFixed(2),parts:raw.map(([n,x])=>({n,v:+(-o.dir*x).toFixed(2)})),no,past:{n:past.n,hit:Math.round(past.hit*100),avg:+(100*past.avg).toFixed(1)},target:+Math.max(.015,ran/2).toFixed(4),hold:R.fadeHold};
 }
 // Replays every order against closing prices. Orders fill at the first close dated after the decision, so hindsight cannot leak in.
 export function simulate(orders,S,start,now=Date.now(),R=rules){
@@ -96,7 +112,7 @@ export function simulate(orders,S,start,now=Date.now(),R=rules){
  for(const d of cal){
   for(const p of [...open]){
    const v=S[p.k][d];if(v==null)continue;p.days++;px[p.k]=v;const r=p.dir*(v/p.entry-1);p.r=r;p.mark=v;p.markDate=d;p.best=Math.max(p.best,r);p.worst=Math.min(p.worst,r);
-   const why=r<=-p.stop?'Stop loss':r>=2*p.stop?'Reached twice the risk':p.days>=R.hold?'Time limit':p.quit&&d>nyDate(p.quit.at)?p.quit.why:'';
+   const why=r<=-p.stop?'Stop loss':r>=(p.target||2*p.stop)?(p.target?'Came back as expected':'Reached twice the risk'):p.days>=(p.hold||R.hold)?'Time limit':p.quit&&d>nyDate(p.quit.at)?p.quit.why:'';
    if(why){const fee=p.size*(1+p.dir*r)*R.cost;cash+=p.size*r-fee;costs+=fee;open.splice(open.indexOf(p),1);closed.push({...p,exit:v,exitDate:d,why,pnl:p.size*r-fee-p.fee,ret:r-R.cost*2,R:(p.size*r-fee-p.fee)/(p.size*p.stop)})}
   }
   for(const o of [...todo]){const v=S[o.k][d];if(v==null||d<=nyDate(o.at))continue;todo.splice(todo.indexOf(o),1);const fee=o.size*R.cost;cash-=fee;costs+=fee;open.push({...o,entry:v,entryDate:d,mark:v,markDate:d,days:0,r:0,best:0,worst:0,fee})}
@@ -105,41 +121,46 @@ export function simulate(orders,S,start,now=Date.now(),R=rules){
  return {open,closed,waiting:todo,curve,cash,costs,equity:cash+sum(open.map(p=>p.size*p.r))};
 }
 const holds=(sim,k)=>[...sim.open,...sim.waiting].filter(p=>p.k===k);
-export function size(sim,k,sigma,R=rules){
+export function size(sim,k,sigma,R=rules,risk=R.risk){
  const stop=Math.max(.03,Math.min(.2,R.stop*sigma*Math.sqrt(3))),all=[...sim.open,...sim.waiting],gross=sum(all.map(p=>p.size)),oily=sum(all.filter(p=>oil.includes(p.k)).map(p=>p.size)),e=sim.equity;
- return {stop:+stop.toFixed(4),size:Math.floor(Math.max(0,Math.min(e*R.risk/stop,e*R.cap,e*R.gross-gross,oil.includes(k)?e*R.oil-oily:Infinity)))};
+ return {stop:+stop.toFixed(4),size:Math.floor(Math.max(0,Math.min(e*risk/stop,e*R.cap,e*R.gross-gross,oil.includes(k)?e*R.oil-oily:Infinity)))};
 }
-export function context(state,reports,pins,S,now=Date.now()){
+export function context(state,reports,pins,S,now=Date.now(),why=null){
+ const brief=new Map((why?.open||[]).filter(p=>p.kind==='airports').flatMap(p=>p.members.map(m=>[m.id,p.lasting])));
  const src=k=>state.sources?.[k]?.value,stocks=Object.fromEntries(['WCESTUS1','W_EPC0_SAX_YCUOK_MBBL','WGTSTUS1','WDISTUS1'].map(k=>[k,src(k)]).filter(([,v])=>v&&now-Date.parse(v.day)<16*day)),ps=(src('transits')||[]).filter(p=>p.mean>=10&&p.change!=null&&now-Date.parse(p.day)<10*day),W=sum(ps.map(p=>p.mean)),change=W?Math.round(sum(ps.map(p=>p.change*p.mean))/W):null;
  const z=Object.fromEntries(Object.keys(book).map(k=>[k,S[k]?zmove(S[k],10):null]).filter(([,v])=>v!=null).map(([k,v])=>[k,clamp(v/1.5)]));
  const ds=days(S.WTI).filter(d=>S.GASOLINE?.[d]&&S.DIESEL?.[d]),cr=Object.fromEntries(ds.map(d=>[d,(2*42*S.GASOLINE[d]+42*S.DIESEL[d]-3*S.WTI[d])/3])),cv=ds.slice(-250).map(d=>cr[d]),crack=cv.length>60?clamp((cv.at(-1)-mean(cv))/(sd(cv)||1)/1.5):null;
- return {stocks,passages:change==null?null:clamp(change/40),change,z,crack,crackNow:cv.length?+cv.at(-1).toFixed(2):null,crude:stocks.WCESTUS1?.surprise!=null?clamp(stocks.WCESTUS1.surprise/2):null,gas:stocks.WGTSTUS1?.surprise!=null?clamp(stocks.WGTSTUS1.surprise/2):null,dist:stocks.WDISTUS1?.surprise!=null?clamp(stocks.WDISTUS1.surprise/2):null,threat:clamp(.35*pins.filter(p=>/Middle East oil shipping$|Black Sea energy$/.test(shock({...p.source,releasedAt:p.releasedAt})?.scene||'')).length),air:clamp(reports.filter(r=>r.level==='important'&&(r.stop||r.delay>=60)).length/12)};
+ return {stocks,passages:change==null?null:clamp(change/40),change,z,crack,crackNow:cv.length?+cv.at(-1).toFixed(2):null,crude:stocks.WCESTUS1?.surprise!=null?clamp(stocks.WCESTUS1.surprise/2):null,gas:stocks.WGTSTUS1?.surprise!=null?clamp(stocks.WGTSTUS1.surprise/2):null,dist:stocks.WDISTUS1?.surprise!=null?clamp(stocks.WDISTUS1.surprise/2):null,threat:clamp(.35*pins.filter(p=>/Middle East oil shipping$|Black Sea energy$/.test(shock({...p.source,releasedAt:p.releasedAt})?.scene||'')).length),air:clamp(sum(reports.filter(r=>r.level==='important'&&(r.stop||r.delay>=60)).map(r=>brief.get(r.id)??1))/12)};
 }
 export function companies(ctx){return Object.entries(groups).map(([name,g])=>{const parts=g.parts(ctx).filter(p=>p[1]!=null).map(([n,v,why])=>({n,v:+clamp(v).toFixed(2),why})),t=parts.length?sum(parts.map(p=>p.v))/parts.length:0;return {name,note:g.note,score:+t.toFixed(2),view:Math.abs(t)<.12?'Mixed':t>0?'Helpful conditions':'Difficult conditions',parts}})}
 const safe=u=>/^https?:\/\//.test(u||'')?u:'';
 // One pass: study markets, judge each new story once per new price, place pretend orders, then score everything.
-export function run({paper,prices,state,reports,pins,now=Date.now()}){
- const b=paper?.v===1?paper:{v:1,start:now,orders:[],log:[],news:[]},S=prices.series||{},ctx=context(state,reports,pins,S,now),views=Object.fromEntries(Object.keys(book).map(k=>[k,study(k,S,ctx)]).filter(([,v])=>v));
+export function run({paper,prices,state,reports,pins,why=null,now=Date.now()}){
+ // What the lead concluded about the oil move decides how much oil stories count, and whether the move is likely to last.
+ const oilMove=(why?.open||[]).find(p=>p.id==='prices:oil'),threat=oilMove?.causes.find(c=>/Middle East/.test(c.name))?.label,firm=oilMove&&/^(?:Stated|Likely)$/.test(oilMove.label)?oilMove.best.toLowerCase():'';
+ const b=paper?.v===1?paper:{v:1,start:now,orders:[],log:[],news:[]},S=prices.series||{},ctx=context(state,reports,pins,S,now,why),views=Object.fromEntries(Object.keys(book).map(k=>[k,study(k,S,ctx)]).filter(([,v])=>v));
  let sim=simulate(b.orders,S,b.start,now);
- const stories=[...pins.map(p=>({id:p.id,title:p.title,url:p.url,at:p.pinnedAt,s:clamp(.5+.1*(p.strength-2)+.05*p.links.filter(l=>!l.pattern).length,.6,1),x:shock({...p.source,releasedAt:p.releasedAt}),from:'Pinned story'}))];
+ const stories=[...pins.map(p=>({id:p.id,title:p.title,url:p.url,at:p.pinnedAt,out:p.releasedAt,s:clamp(.5+.1*(p.strength-2)+.05*p.links.filter(l=>!l.pattern).length,.6,1),x:shock({...p.source,releasedAt:p.releasedAt}),from:'Pinned story'}))];
  for(const [code,k,sg] of [['WCESTUS1','WTI',-1],['WGTSTUS1','GASOLINE',-1],['WDISTUS1','DIESEL',-1]]){const x=ctx.stocks[code],rel=x&&Date.parse(x.release);if(x&&Math.abs(x.surprise??0)>=1.5&&now-(rel||Date.parse(x.day)+5*day)<3*day)stories.push({id:'EIA-'+code+'-'+x.day,title:x.name+' stocks '+(x.delta>0?'rose ':'fell ')+Math.abs(x.delta/1000).toFixed(1)+'M barrels, far from usual for the season',url:'https://www.eia.gov/petroleum/supply/weekly/',at:now,s:1,x:{scene:'Unusual US stock change',why:x.delta<x.usual?'Less in storage than usual for the season points to tight supply.':'More in storage than usual for the season points to weak demand or ample supply.',m:{[k]:clamp(sg*x.surprise/2.5)}},from:'Official data'})}
  for(const s of stories){
-  if(!s.x)continue;const main=Object.entries(s.x.m).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))[0];
+  if(!s.x)continue;
+  const oily=/Middle East|oil producers|Oil supply/.test(s.x.scene),tilt=!oily||!threat?1:/Stated|Likely/.test(threat)?1.15:threat==='Unlikely'?.8:1,cause=tilt===1?'':tilt>1?'The lead thinks threats like this are driving oil prices now, so it counts for more.':'The lead does not think threats like this are driving oil prices now, so it counts for less.';
+  const main=Object.entries(s.x.m).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))[0];
   // Every story with a guess is scored later against what prices really did, traded or not.
   if(main&&!b.news.some(n=>n.id===s.id)&&Math.abs(main[1])>=.15)b.news.push({id:s.id,title:s.title,url:safe(s.url),at:now,k:main[0],dir:Math.sign(main[1]),scene:s.x.scene});
   if(b.orders.some(o=>o.id===s.id))continue;
-  const opts=Object.entries(s.x.m).filter(([k])=>views[k]).map(([k,m])=>judge(k,clamp(m*s.s),views[k])),stamp=opts.map(o=>views[o.k].date).sort().at(-1)||'';if(!opts.length||b.log.some(l=>l.id===s.id&&l.stamp===stamp))continue;
+  const opts=Object.entries(s.x.m).filter(([k])=>views[k]).map(([k,m])=>judge(k,clamp(m*s.s*tilt),views[k])).map(o=>o.priced?fade(o,views[o.k],S[o.k],{seen:views[o.k].date>=nyDate(s.out??s.at),lasting:oil.includes(o.k)?firm:''}):o),stamp=opts.map(o=>views[o.k].date).sort().at(-1)||'';if(!opts.length||b.log.some(l=>l.id===s.id&&l.stamp===stamp))continue;
   opts.sort((a,b)=>!!a.no-!!b.no||Math.abs(b.total)-Math.abs(a.total));const pick=opts[0],v=views[pick.k];let no=pick.no,z={};
   if(!no&&now-Date.parse(v.date)>rules.fresh*day)no='Prices are too old to judge.';
   if(!no&&holds(sim,pick.k).length)no='There is already a trade in this market.';
   if(!no&&sim.open.length+sim.waiting.length>=rules.maxOpen)no='The limit of '+rules.maxOpen+' open trades is reached.';
-  if(!no){z=size(sim,pick.k,v.sigma);if(z.size<200)no='Risk limits leave no room for another trade.'}
-  const rec={id:s.id,at:now,stamp,title:s.title,url:safe(s.url),scene:s.x.scene,why:s.x.why,from:s.from,k:pick.k,dir:pick.dir,total:pick.total,parts:pick.parts,no};
+  if(!no){z=size(sim,pick.k,v.sigma,rules,pick.risk||rules.risk);if(z.size<200)no='Risk limits leave no room for another trade.'}
+  const rec={id:s.id,at:now,stamp,title:s.title,url:safe(s.url),scene:s.x.scene,why:s.x.why,from:s.from,k:pick.k,dir:pick.dir,total:pick.total,parts:pick.parts,no,...(cause?{cause}:{}),...(pick.style?{style:pick.style,past:pick.past,weak:pick.weak}:{})};
   b.log.unshift(rec);
-  if(!no){b.orders.push({id:s.id,at:now,k:pick.k,dir:pick.dir,size:z.size,stop:z.stop,title:s.title,url:safe(s.url),scene:s.x.scene,why:s.x.why,parts:pick.parts,seen:v.drivers.map(({name,move,corr,pull})=>({name,move,corr,pull})),facts:v.facts});sim=simulate(b.orders,S,b.start,now)}
+  if(!no){b.orders.push({id:s.id,at:now,k:pick.k,dir:pick.dir,size:z.size,stop:z.stop,...(pick.style?{style:pick.style,target:pick.target,hold:pick.hold,past:pick.past,weak:pick.weak}:{}),title:s.title,url:safe(s.url),scene:s.x.scene,why:s.x.why,parts:pick.parts,seen:v.drivers.map(({name,move,corr,pull})=>({name,move,corr,pull})),facts:v.facts});sim=simulate(b.orders,S,b.start,now)}
  }
  // Leave early when a pinned story reverses.
- for(const o of b.orders)if(!o.quit){const s=stories.find(s=>s.id===o.id);if(s?.x&&(s.x.m[o.k]||0)*o.dir<0)o.quit={at:now,why:'The story reversed'}}
+ for(const o of b.orders)if(!o.quit&&o.style!=='fade'){const s=stories.find(s=>s.id===o.id);if(s?.x&&(s.x.m[o.k]||0)*o.dir<0)o.quit={at:now,why:'The story reversed'}}
  b.log=b.log.slice(0,80);b.news=b.news.slice(-400);sim=simulate(b.orders,S,b.start,now);
  return {paper:b,market:{at:now,start:b.start,rules,equity:+sim.equity.toFixed(2),cash:rules.start,costs:+sim.costs.toFixed(2),curve:sim.curve.slice(-520),spx:S.SPX||{},open:sim.open,waiting:sim.waiting,closed:sim.closed.slice(-200),log:b.log.slice(0,30),views:Object.values(views).map(({sigma,z3,...v})=>v),companies:companies(ctx),crack:ctx.crackNow,metrics:score(sim,S,rules),news:newsCheck(b.news,S)}};
 }
@@ -150,7 +171,7 @@ export function newsCheck(news,S){
 }
 if(process.argv[1]===new URL(import.meta.url).pathname){
  const dir=process.argv[2]||'data',load=(f,d)=>{try{return JSON.parse(fs.readFileSync(dir+'/'+f,'utf8'))}catch{return d}},save=(f,v)=>fs.writeFileSync(dir+'/'+f,JSON.stringify(v));
- const {paper,market}=run({paper:load('paper.json',null),prices:load('prices.json',{}),state:load('state.json',{}),reports:load('reports.json',[]),pins:load('pins.json',[])});
+ const {paper,market}=run({paper:load('paper.json',null),prices:load('prices.json',{}),state:load('state.json',{}),reports:load('reports.json',[]),pins:load('pins.json',[]),why:load('why.json',null)});
  save('paper.json',paper);save('market.json',market);
  console.log('Paper account $'+market.equity+', '+market.open.length+' open, '+market.waiting.length+' waiting, '+market.closed.length+' closed. '+market.views.length+' markets studied.');
  for(const l of market.log.slice(0,8))console.log((l.no?'Skipped ':'TRADED ')+l.k+' '+(l.dir>0?'up':'down')+' '+l.total+' | '+l.title.slice(0,80)+' | '+(l.no||'order placed'));

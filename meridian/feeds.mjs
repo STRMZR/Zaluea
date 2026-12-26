@@ -113,6 +113,14 @@ export function detail(html){
  return clean(body.match(/REMARKS:\s*([\s\S]*?)(?=ASSOCIATED RESTRICTIONS:|MODIFICATIONS:|ROUTES:|$)/i)?.[1]).slice(0,600);
 }
 // Labeled lines from the message body. Program notices have no REMARKS and carry their window only here.
+// Airports and control areas a notice says flights leave from and go to. Its lines can break in the middle of a code, so spaces go first. Unclear lists are left out.
+export function flow(body){
+ const codes=s=>[...new Set((s.replace(/\s+/g,'').toUpperCase().match(/K[A-Z]{3}|CY[A-Z]{2}|CZ[A-Z]|Z[A-Z]{2}/g)||[]))].slice(0,60),traffic=body.match(/^[ \t]*INCLUDE TRAFFIC:([\s\S]*?)^[ \t]*[A-Z][A-Z \/]+:/im)?.[1];
+ if(traffic){const part=traffic.replace(/\s+/g,'').split(/DEPARTURES?TO/i);if(part.length===2){const from=codes(part[0]),to=codes(part[1]);if(from.length&&to.length)return {from,to}}}
+ const at=body.match(/^[ \t]*CTL ELEMENT:[ \t]*([A-Z]{3})[ \t]*$/im)?.[1],scope=body.match(/^[ \t]*DEP (?:SCOPE|FACILITIES INCLUDED)[^:\n]*:([\s\S]*?)(?=^[ \t]*[A-Z][A-Z .\/()-]+:|$(?![\s\S]))/im)?.[1];
+ if(at&&scope&&!/^Z/.test(at)){const from=codes(scope).filter(c=>/^C?Z/.test(c));if(from.length)return {from,to:['K'+at]}}
+ return undefined;
+}
 export function details(html,day){
  const body=(html.match(/<pre[^>]*>([\s\S]*?)<\/pre>/i)?.[1]||'').replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ');
  const line=k=>clean(body.match(new RegExp('^[ \\t]*'+k+':[ \\t]*(.*)$','im'))?.[1]).slice(0,200);
@@ -123,6 +131,7 @@ export function details(html,day){
  // The period a program or event covers is more useful than the period its message is valid.
  const period=body.match(/(?:CUMULATIVE PROGRAM PERIOD|PROGRAM PERIOD|ARRIVALS ESTIMATED FOR|EVENT TIME):?\s*(\d\d)\/(\d{4})Z?\s*-\s*(\d\d)\/(\d{4})/i),effective=html.replace(/<[^>]*>|&nbsp;/g,' ').match(/EFFECTIVE TIME:?\s*(\d{6})\s*-\s*(\d{6})/i); // On the live page this sits in a table after the message.
  const window=period?[0,period[1]+period[2],period[3]+period[4]]:effective;
- return {remarks:detail(html)||program||message,reason:line('REASON')||undefined,extension:line('PROBABILITY OF EXTENSION')||undefined,changes:line('MODIFICATIONS')||undefined,
+ const path=flow(body);
+ return {remarks:detail(html)||program||message,...(path?{flow:path}:{}),reason:line('REASON')||undefined,extension:line('PROBABILITY OF EXTENSION')||undefined,changes:line('MODIFICATIONS')||undefined,
   ...(window?{from:parseDayTime(day,window[1]),until:parseDayTime(day,window[2])}:{})};
 }

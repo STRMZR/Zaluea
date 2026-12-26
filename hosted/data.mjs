@@ -33,7 +33,16 @@ function addPins(list,reports,normalize,now){
  }
  return pins;
 }
-export function snapshot(current,rows,now=Date.now(),pinList=[]){
+// The lead's findings about why things are happening. Everything is checked and turned into plain text before it is shown.
+function findings(w,now){
+ const T=x=>typeof x==='string'?x:'',labels=['Stated','Likely','Possible','Unlikely','No evidence'],E=a=>(Array.isArray(a)?a:[]).filter(e=>T(e?.t)).map(e=>({t:e.t,how:T(e.how),url:safeURL(e.url)}));
+ if(!Number.isFinite(w?.at)||now-w.at>6*36e5||!Array.isArray(w.open))return {open:[],past:[],talk:[],lines:{}};
+ const open=w.open.filter(p=>T(p?.id)&&T(p.title)&&T(p.verdict)&&Array.isArray(p.causes)).map(p=>({...p,place:T(p.place),given:T(p.given),label:T(p.label),best:T(p.best),flip:T(p.flip),late:T(p.late),chance:{p:Number.isFinite(p.chance?.p)?p.chance.p:null,text:T(p.chance?.text)},expect:T(p.expect?.text)?{by:p.expect.by,text:p.expect.text}:null,effect:(Array.isArray(p.effect)?p.effect:[]).filter(T),history:(Array.isArray(p.history)?p.history:[]).filter(h=>T(h?.text)&&Number.isFinite(h.at)),members:(Array.isArray(p.members)?p.members:[]).filter(m=>T(m?.name)).map(m=>({...m,fact:T(m.fact),url:safeURL(m.url)})),causes:p.causes.filter(c=>T(c?.name)&&labels.includes(c.label)).map(c=>({name:c.name,label:c.label,for:E(c.for),against:E(c.against)}))}));
+ const P=a=>(Array.isArray(a)?a:[]).filter(p=>Number.isFinite(p?.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=85&&Math.abs(p.lon)<=180&&T(p.name||p.title)),lines={};
+ for(const [id,l] of Object.entries(w.lines&&typeof w.lines==='object'?w.lines:{})){const to=P(l?.to),from=P(l?.from);if(to.length&&from.length)lines[id]={to,from,cross:P(l.cross).map(x=>({...x,near:T(x.near),what:T(x.what),place:T(x.place),url:safeURL(x.url)}))}}
+ return {open,lines,past:(Array.isArray(w.past)?w.past:[]).filter(p=>T(p?.title)&&T(p.verdict)&&Number.isFinite(p.ended)).map(p=>({...p,result:T(p.result)})),talk:open.flatMap(p=>(Array.isArray(p.talk)?p.talk:[]).filter(m=>T(m?.q)&&T(m.a)&&Number.isFinite(m.at)).map(m=>({...m,url:''})))};
+}
+export function snapshot(current,rows,now=Date.now(),pinList=[],whyFile=null){
  if(!Number.isFinite(current?.at)||!Array.isArray(current.items)||!Array.isArray(rows))throw Error('Invalid watcher snapshot');
  const normalize=r=>({...r,posted:r.releasedAt,url:safeURL(r.url),title:String(r.title||''),kind:'release',
   ...(!Number.isFinite(r.lat)||!Number.isFinite(r.lon)||Math.abs(r.lat)>90||Math.abs(r.lon)>180?{lat:null,lon:null}:{})});
@@ -51,8 +60,10 @@ export function snapshot(current,rows,now=Date.now(),pinList=[]){
   for(const m of Array.isArray(r.talk)?r.talk:[])if(typeof m.q==='string'&&typeof m.a==='string'&&Number.isFinite(m.at)&&(!m.ref||ids.has(m.ref)))talk.push({...m,url:safeURL(m.url)});
  }
  for(const p of pins)talk.push({from:'lead',to:p.track,q:'I am pinning “'+p.title+'”. Tell me when anything related comes in.',a:p.pin.text,at:p.pin.at,done:p.pin.at+1,url:'',ref:p.id});
+ const why=findings(whyFile,now);talk.push(...why.talk);
+ for(const p of why.open)if(p.kind==='airports'){const m=p.members.filter(m=>ids.has(m.id));for(const x of m){const r=reports.find(r=>r.id===x.id);r.cause={id:p.id,title:p.title,text:p.verdict}}for(let i=1;i<m.length;i++)ties.push({a:m[i-1].id,b:m[i].id,why:p.title+'.'})}
  const b=reports.find(r=>complete(r)&&typeof r.brief==='string'&&r.brief.trim());
- return {releases:releases.filter(x=>waiting.has(x.id)),reports,pins,done:new Set(matching.map(x=>x.id)),ties,talk:talk.sort((a,b)=>a.at-b.at),brief:lead(reports,pins)||(b?{text:b.brief,at:b.at}:null)};
+ return {releases:releases.filter(x=>waiting.has(x.id)),reports,pins,why,done:new Set(matching.map(x=>x.id)),ties,talk:talk.sort((a,b)=>a.at-b.at),brief:lead(reports,pins)||(b?{text:b.brief,at:b.at}:null)};
 }
 // The lead's combined brief: longest delays first, then the newest other important reports, using the managers' own headlines.
 export function lead(reports,pins=[]){
