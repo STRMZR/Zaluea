@@ -1,1 +1,0 @@
-{"type":"module","private":true,"scripts":{"start":"node meridian/start.mjs","phone":"node meridian/start.mjs --phone","test":"node --test meridian/test.mjs"}}

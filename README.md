@@ -1,13 +1,14 @@
-# Meridian
+# Meridian hosted phone app
 
-Personal transport and energy review desk. Start with [CLAUDE.md](CLAUDE.md). Node.js 24 only. Run `node meridian/start.mjs` and visit http://127.0.0.1:8787/desk/. No npm install needed for the desk.
+Source of the Claude artifact version. `index.html` plus `world.js` (map outlines from World Monitor, AGPL-3.0). No build step, no keys. It runs without a computer.
 
-## Phone app
+- Opened as a Claude artifact it needs two capabilities: `{"db": {}, "sample": {"webSearch": true}}`. Opened anywhere else the page shows, but reviews cannot run.
+- Full-screen map. Each release in `releases/current` is reviewed by its manager and the report pops up at its place as it is written. The lead then writes a brief and draws lines between reports worth reading together.
+- The Agents page shows every manager, what each has collected, and each finished report moving up its line into the lead's inbox. The lead reads the inbox after every fifth report or when the queue empties.
+- With no releases waiting, managers search the web by topic. Pages posted more than 3 days ago, undated pages, links the search did not return and addresses from an older month are dropped in code.
+- It runs on the viewer's Claude plan while on screen, and pauses after an hour.
+- The page cannot read GitHub, so `releases/current` has to be written to the artifact's database. The watcher's `current.json` on the `data` branch is the source.
+- Facts come from web search, not the feeds in `meridian/`. Check the date on each one.
+- Briefs and custom tracks are stored in the artifact's database, not in this repository.
 
-Run `npm run phone` on the computer, open the printed link on a phone on the same Wi-Fi, then use Add to Home Screen. The computer must stay on. Your Claude plan is used through Claude Code if it is installed and signed in. Set `OPENAI_API_KEY` to allow switching to GPT.
-
-## Restore the full dashboard
-
-Run `bash restore.sh` from this directory with Git, tar and gzip installed. This creates a new dashboard directory from the pinned upstream source, applies the browser changes, replaces icons and adds the desk. Then run `cd dashboard`, `npm ci`, and `npm run dev`. Open /desk/ on the Vite origin to switch between views. Some inherited dashboard layers require external services.
-
-Based on [World Monitor](https://github.com/koala73/worldmonitor), copyright Elie Habib. Independent fork modified 2026-12-26. AGPL-3.0-only. The original license is included. Source providers retain their respective data terms.
+Changing this file does not change the live artifact. Publish it again to update it.
