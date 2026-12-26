@@ -1,6 +1,1 @@
-{
-  "dependencies": {
-    "bare-server-node": "github:tomphttp/bare-server-node",
-    "node-static": "^0.7.11"
-  }
-}
+{"type":"module","private":true,"scripts":{"start":"node meridian/start.mjs","test":"node --test meridian/test.mjs"}}
