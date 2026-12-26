@@ -64,6 +64,10 @@ test('FAA messages and program periods are read, not just remarks',()=>{
  const d=details('<pre>MESSAGE: SEVERAL OCEANIC ROUTES ARE CLOSED DUE TO VOLUME.\nUSERS SHOULD FILE ALTERNATE ROUTING.\n\nEVENT TIME: 26/1430 - 27/0000\nCONSTRAINED FACILITIES: ZNY\nEFFECTIVE TIME: 261100-270000\n</pre>','2026-12-26');
  assert.equal(d.remarks,'SEVERAL OCEANIC ROUTES ARE CLOSED DUE TO VOLUME. USERS SHOULD FILE ALTERNATE ROUTING.');assert.equal(d.from,Date.parse('2026-12-26T14:30Z'));assert.equal(d.until,Date.parse('2026-12-27T00:00Z'));
 });
+test('FAA message text is found after the labels too',()=>{
+ const d=details('<PRE>ATCSCC ADVZY 061 DCC 12/26/2026 ARRIVAL DELAYS\nEVENT TIME: 26/1200 - 27/0200\nCONSTRAINED FACILITIES: ZJX ZMA\n\nMESSAGE:\nUSERS CAN EXPECT ARRIVAL DELAYS OF UP TO 30 MINUTES.\n\nEFFECTIVE TIME:\n261153-270230\n\nSIGNATURE:\n26/12/26 11:53\n</PRE>','2026-12-26');
+ assert.equal(d.remarks,'USERS CAN EXPECT ARRIVAL DELAYS OF UP TO 30 MINUTES.');
+});
 test('plain wording keeps source facts, status and quotes without guessing',()=>{
  const faa={role:'FAA routing',track:'airspace',at:now,releasedAt:now,url:'https://x.gov/1'},gdp={...faa,id:'g',title:'SFO · CDM GROUND DELAY PROGRAM',remarks:'Reason: STAFFING / STAFFING. Average delay: 107. Maximum delay: 346.'};
  const p=plain(gdp);assert.match(p.text,/San Francisco.*short staffing.*1 hour 47 minutes, longest 5 hours 46 minutes.*No end time/);
