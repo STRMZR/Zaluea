@@ -13,9 +13,10 @@ const disaster=/\b(?:storms?|floods?|flooding|(?:earth)?quakes?|cyclones?|hurric
 const promo=/\b(?:awards?|awarded|appoints?|joins|acquires|orders? from|secures order|financing|scholarship|MOU|verification|anniversary|grant|holidays from|moderniz\w*|contracted|signs with)\b/i;
 export const interest=r=>!news.has(r.role)?0:(r.priority>=1?2:0)+(asset.test(r.title)?1:0)+(event.test(r.title)?1:0)+(disaster.test(r.title)?2:0)-(promo.test(r.title)?3:0);
 // What the lead wants read next: strong headlines from the last day that nobody has read yet.
-export function wanted(reports,items,now=Date.now(),limit=4){
+export function wanted(reports,items,now=Date.now(),limit=4,extra=()=>0){
+ const score=r=>interest(r)+(news.has(r.role)?extra(r):0);
  const have=new Map(reports.map(r=>[r.id,r]));
- return items.map(x=>have.get(x.id)||x).filter(r=>interest(r)>=2&&eligible(r,now)&&now-r.releasedAt<864e5&&(!r.article||r.article.basis==='none'&&r.article.tries<3)).sort((a,b)=>interest(b)-interest(a)||b.releasedAt-a.releasedAt).slice(0,limit);
+ return items.map(x=>have.get(x.id)||x).filter(r=>score(r)>=2&&eligible(r,now)&&now-r.releasedAt<864e5&&(!r.article||r.article.basis==='none'&&r.article.tries<3)).sort((a,b)=>score(b)-score(a)||b.releasedAt-a.releasedAt).slice(0,limit);
 }
 // robots.txt, longest matching rule wins. Unclear answers count as no.
 export function allowed(robots,path){

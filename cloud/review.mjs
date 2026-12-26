@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import {freeReview} from './free.mjs';
 import {present} from './plain.mjs';
 import {readArticle,wanted} from './read.mjs';
+import {relation,updatePins} from './pins.mjs';
 import {tracks,places} from '../meridian/reviewer.mjs';
 import {unsupported} from '../meridian/track.mjs';
 const S=p=>({type:'object',properties:p,required:Object.keys(p),additionalProperties:false}),str={type:'string'};
@@ -53,7 +54,7 @@ export function page(reports,health,note,waiting){
 async function main(dir){
  const load=(f,d)=>{try{return JSON.parse(fs.readFileSync(dir+'/'+f,'utf8'))}catch{return d}};
  let queue=load('queue.json',[]),reports=load('reports.json',[]),usage=load('usage.json',{}),note='';
- const current=load('current.json',{items:[]}),state=load('state.json',{});
+ const current=load('current.json',{items:[]}),state=load('state.json',{}),pinned=load('pins.json',[]);
  queue=activeRows(current,queue);
  reports=activeRows(current,reports).filter(r=>r.level==='important'||Date.now()-r.releasedAt<864e5);
  const day=new Date().toISOString().slice(0,10),limit=Number(process.env.MERIDIAN_MAX_CALLS||500);if(usage.day!==day)usage={day,calls:0};
@@ -75,7 +76,7 @@ async function main(dir){
   }
   // Articles the lead wants: the manager reads the full text, then the lead does.
   const summaries=new Map(['world','shipping'].flatMap(k=>state.sources?.[k]?.value||[]).map(x=>[x.url,x.summary]));
-  for(const q of wanted([...batch,...reports],current.items)){
+  for(const q of wanted([...batch,...reports],current.items,Date.now(),4,x=>pinned.some(p=>{const m=p.source&&relation(p.source,x);return m&&!m.pattern})?1:0)){
    if(Date.now()>deadline)break;
    let r=[...batch,...reports].find(x=>x.id===q.id);if(!r){r=await freeReview({...q,kind:'New',seenAt:Date.now()},[],null);batch.unshift(r)}
    r.article=await readArticle(r,{summary:summaries.get(r.url),model,spend});if(r.article.basis!=='none')r.at=r.article.at;
@@ -85,13 +86,15 @@ async function main(dir){
  }finally{await model?.close()}
  reports=[...batch,...reports].sort((a,b)=>b.releasedAt-a.releasedAt).filter(r=>eligible(r)&&(r.level==='important'||Date.now()-r.releasedAt<864e5));
  reports=present(reports,current.items);
+ const pins=updatePins(pinned,reports,current.items);
+ console.log('Pins',pins.map(p=>p.title+' ('+p.links.length+')').join(' | ')||'none');
  queue=[];
  console.log('Processed',batch.length,'releases with',batch.reduce((n,r)=>n+r.selections,0),'CPU selections in',Date.now()-started,'ms');
  const save=(f,v)=>fs.writeFileSync(dir+'/'+f,typeof v==='string'?v:JSON.stringify(v));
  current.waiting=queue.map(q=>q.id);
  current.reviewEnabled=true;
  save('current.json',current);
- save('queue.json',queue);save('reports.json',reports.slice(0,400));save('usage.json',usage);save('README.md',page(reports,load('health.json',{at:Date.now()}),note,queue.length));
+ save('pins.json',pins);save('queue.json',queue);save('reports.json',reports.slice(0,400));save('usage.json',usage);save('README.md',page(reports,load('health.json',{at:Date.now()}),note,queue.length));
  console.log(note||'Reviewed. '+queue.length+' waiting, '+usage.calls+' AI calls today.');
 }
 if(process.argv[1]===new URL(import.meta.url).pathname)await main(process.argv[2]||'data');

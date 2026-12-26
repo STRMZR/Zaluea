@@ -107,3 +107,18 @@ test('robots rules are followed and unclear ones count as no',()=>{
  assert.ok(allowed(r,'/article/x'));assert.ok(!allowed(r,'/private/x'));assert.ok(allowed(r,'/private/open'));assert.ok(!allowed(r,'/a?s=1'));
  assert.ok(!allowed('User-agent: MeridianPersonal\nDisallow: /','/a'));assert.ok(!allowed('# No text and data mining\nUser-agent: *\nAllow: /','/a'));assert.ok(allowed('','/a'));
 });
+
+import {relation,strength,updatePins} from './pins.mjs';
+test('the lead pins key stories, attaches related news and never claims a connection',()=>{
+ const art=(id,title,o={})=>({id,role:'World news',track:'policy',title,priority:0,releasedAt:now-36e5,at:now,url:'https://x.org/'+id,...o}),full={basis:'full',words:200,quote:'Two South Korean tankers collided.',reply:'The coast guard is investigating why.',ask:'why it happened'};
+ const tank=art('t','Korea Coast Guard Responds After Tankers Collide Off Southern Coast',{role:'Maritime press',track:'vessels',article:full}),far=art('m','Removal of Diesel Cargo From Capsized Tanker Completed',{role:'Maritime press',track:'vessels'}),near=art('n','South Korea closes port after ship collision');
+ assert.ok(strength(tank)>=3);assert.equal(strength(art('x','Harry Potter fans give verdicts on new TV show')),0);assert.equal(strength({...tank,role:'FAA routing'}),0);
+ assert.ok(relation(tank,near).same);assert.ok(relation(tank,far).pattern);assert.equal(relation(tank,art('z','Flood in Brazil')),null);
+ assert.equal(relation(art('a','US storm disrupts flights'),art('b','US court rules on trade')),null,'a shared broad country is not enough');
+ let pins=updatePins([],[tank],[tank,far],now);assert.equal(pins.length,1);assert.equal(pins[0].place,'South Korea');assert.match(pins[0].text,/similar event elsewhere.*does not prove.*under investigation/);
+ pins=updatePins(pins,[tank],[tank,far,{...near,releasedAt:now-1000}],now);assert.equal(pins.length,1,'the follow-up joins the pin');assert.deepEqual(pins[0].links.map(l=>l.id),['n','m']);
+ pins=updatePins(pins,[],[],now+2*864e5);assert.equal(pins.length,1,'a pin outlives its report');assert.equal(pins[0].links.length,2);assert.equal(updatePins(pins,[],[],now+4*864e5).length,0,'quiet pins drop off');
+ const many=['Israel','Iran','Ukraine','Japan','Brazil','Turkey','Egypt'].map((c,i)=>art('k'+i,c+' airport closed after missile attack',{priority:1}));assert.equal(updatePins([],many,many,now).length,5);
+ const v=snapshot({at:now,items:[]},[],now,pins);assert.equal(v.pins.length,1);assert.equal(v.reports[0].lat,36);assert.match(v.brief.text,/^Pinned: Korea/);assert.equal(v.talk.length,1);
+ assert.equal(snapshot({at:now,items:[]},[],now,[{id:1},null,{...pins[0],until:now-1}]).pins.length,0);
+});
