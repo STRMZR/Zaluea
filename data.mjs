@@ -30,6 +30,7 @@ export function snapshot(current,rows,now=Date.now()){
  const matching=activeRows(current,rows,now).filter(x=>typeof x.report==='string'&&x.report.trim()&&Number.isFinite(x.at));
  const reports=matching.filter(x=>x.level==='important'||now-x.releasedAt<day).map(x=>({...normalize(x),text:x.report})).sort((a,b)=>b.at-a.at);
  const ids=new Set(reports.map(r=>r.id));
+ const waiting=new Set(Array.isArray(current.waiting)?current.waiting:releases.map(r=>r.id));
  const complete=r=>!r.related||Array.isArray(r.related)&&r.related.every(id=>ids.has(id));
  const ties=[],talk=[];
  for(const r of reports){
@@ -37,5 +38,5 @@ export function snapshot(current,rows,now=Date.now()){
   for(const m of Array.isArray(r.talk)?r.talk:[])if(typeof m.q==='string'&&typeof m.a==='string'&&Number.isFinite(m.at)&&(!m.ref||ids.has(m.ref)))talk.push({...m,url:safeURL(m.url)});
  }
  const b=reports.find(r=>complete(r)&&typeof r.brief==='string'&&r.brief.trim());
- return {releases,reports,done:new Set(matching.map(x=>x.id)),ties,talk:talk.sort((a,b)=>a.at-b.at),brief:b?{text:b.brief,at:b.at}:null};
+ return {releases:releases.filter(x=>waiting.has(x.id)),reports,done:new Set(matching.map(x=>x.id)),ties,talk:talk.sort((a,b)=>a.at-b.at),brief:b?{text:b.brief,at:b.at}:null};
 }

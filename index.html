@@ -117,7 +117,12 @@ try{$('#pace').value=localStorage.getItem('pace2')||'60'}catch{}$('#pace').oncha
 const base='https://raw.githubusercontent.com/STRMZR/Zaluea/data/';
 let cache=null,working=false,error=false,expiry=Infinity;
 async function read(file){
- const r=await fetch(base+file+'.json',{cache:'no-store',signal:AbortSignal.timeout(15000)});
+ try{
+  const r=await fetch(base+file+'.json',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+  if(r.ok)return await r.json();
+ }catch{}
+ // Public GitHub Contents endpoint if raw content is temporarily unavailable.
+ const r=await fetch('https://api.github.com/repos/STRMZR/Zaluea/contents/'+file+'.json?ref=data',{headers:{Accept:'application/vnd.github.raw+json'},signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw Error('HTTP '+r.status);
  return r.json();
 }
@@ -127,7 +132,7 @@ function render(){
  ({reports,releases,brief,ties,done,talk}=data);
  for(const r of reports)r.desk=desk[r.track]||'Manager';
  for(const m of talk){m.from=team[m.from]||m.from;m.to=team[m.to]||m.to}
- expiry=Math.min(Infinity,...releases.map(r=>Math.min(r.ends||Infinity,r.posted+(r.track==='airspace'&&!r.ends?432e5:FRESH))),...reports.map(r=>r.posted+(r.level==='important'?FRESH:864e5)));
+ expiry=Math.min(Infinity,...releases.map(r=>Math.min(r.ends||Infinity,r.posted+(r.track==='airspace'&&!r.ends?432e5:FRESH))),...reports.map(r=>Math.min(r.ends||Infinity,r.posted+(r.track==='airspace'&&!r.ends?432e5:r.level==='important'?FRESH:864e5))));
  const all=shown(),fresh=all.filter(r=>prev.get(r.id)!==r.at);
  const keep=all.find(r=>r.id===cur?.id);
  if(!keep||fresh.length&&Date.now()-touch>20000&&!inFlow()&&!$('#sheet').classList.contains('open')){
@@ -151,7 +156,7 @@ async function tick(){
    const pair=await Promise.all([read('current'),read('reports')]);
    if(live&&(!cache||pair[0].at>=cache[0].at)){
     snapshot(...pair);cache=pair;render();error=false;
-    say('Watcher checked '+clock(pair[0].at)+(reports.length?'.':'. Waiting for cloud reviews.'));
+    say('Watcher checked '+clock(pair[0].at)+(pair[0].reviewEnabled===false?'. Cloud reviews need a repository secret.':reports.length?'.':'. Waiting for cloud reviews.'));
    }
   }catch{error=true;say('Could not refresh. Retrying automatically.')}
   finally{working=false;next=Date.now()+Number($('#pace').value)*1000}
