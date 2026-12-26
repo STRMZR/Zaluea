@@ -2,6 +2,8 @@
 
 Build a private, no-signup civilian disruption monitor. Prefer official RSS, XML and public JSON. No paid feeds. Alert on material changes and cite original sources. Keep a clear distinction between observation, inference and unknown cause.
 
+The hosted map app, the watcher and the current next task are described in AGENTS.md.
+
 ## Start here
 
 Node 24, no packages or keys needed. Run `node meridian/start.mjs` and open http://127.0.0.1:8787/desk/. Keep the process running. Run `node --test meridian/test.mjs`. For the entire upstream dashboard see README. Do not spend context reading the entire upstream tree.
