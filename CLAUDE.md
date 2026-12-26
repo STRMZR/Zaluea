@@ -1,4 +1,5 @@
 # Meridian | Claude handoff
+**Current cloud status and next priorities: [CLAUDE-HANDOFF.md](CLAUDE-HANDOFF.md). Read this first.**
 
 Build a private, no-signup civilian disruption monitor. Prefer official RSS, XML and public JSON. No paid feeds. Alert on material changes and cite original sources. Keep a clear distinction between observation, inference and unknown cause.
 
