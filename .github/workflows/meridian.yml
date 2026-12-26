@@ -1,0 +1,36 @@
+name: Meridian watcher
+# Timed runs only start once this file is on the main branch.
+on:
+  schedule: [{cron: '3-59/10 * * * *'}]
+  workflow_dispatch:
+  push: {branches: [hosted-phone-app], paths: ['cloud/**', 'meridian/**', '.github/workflows/meridian.yml']}
+permissions: {contents: write}
+concurrency: {group: meridian, cancel-in-progress: false}
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: {node-version: 24}
+      - run: node --test meridian/test.mjs cloud/test.mjs
+      - name: Check the sources
+        run: |
+          mkdir -p "$RUNNER_TEMP/data"
+          if git fetch -q --depth 1 origin data; then git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/data"; fi
+          node cloud/collect.mjs "$RUNNER_TEMP/data"
+      - name: Managers review, lead reports
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          MERIDIAN_AI: ${{ vars.MERIDIAN_AI }}
+          MERIDIAN_MAX_CALLS: ${{ vars.MERIDIAN_MAX_CALLS }}
+          MERIDIAN_CLAUDE: api
+        run: node cloud/review.mjs "$RUNNER_TEMP/data"
+      - name: Save to the data branch
+        env: {TOKEN: '${{ github.token }}'}
+        run: |
+          cd "$RUNNER_TEMP/data" && rm -rf .git && git init -q -b data && git add -A
+          git -c user.name=meridian-watcher -c user.email=actions@users.noreply.github.com commit -qm "Checked $(date -u +%FT%TZ)"
+          git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" data

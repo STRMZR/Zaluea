@@ -9,5 +9,5 @@ git -C dashboard checkout -b meridian FETCH_HEAD
 gzip -dc dashboard.patch.gz | git -C dashboard apply --index
 tar -xzf icons.tar.gz -C dashboard
 cp -R meridian CLAUDE.md dashboard/
-git -C dashboard add meridian CLAUDE.md public/favico
+git -C dashboard add -f meridian CLAUDE.md public/favico
 git -C dashboard diff --cached --check

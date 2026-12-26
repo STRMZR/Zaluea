@@ -95,13 +95,21 @@ export function advisories(html,day){
   const clock=cells[4]?.match(/(\d\d:\d\d)$/)?.[1],title=cells[3]||'';
   if(!clock)continue;
   const times=title.match(/VALID:.*?(\d{6}) TO (\d{6})/i);
-  rows.push({key:day+'-'+link[2],num:cells[0],title,url:faa+link[1],at:Date.parse(day+'T'+clock+':00Z'),...(times?{start:parseDayTime(day,times[1]),end:parseDayTime(day,times[2])}:{})});
+  rows.push({key:day+'-'+link[2],num:cells[0],element:cells.slice(1,3).find(c=>/^[A-Z][A-Z0-9]{2,5}(?:\/Z[A-Z]{2})?$/.test(c)&&!c.startsWith('DCC'))?.split('/')[0],title,url:faa+link[1],at:Date.parse(day+'T'+clock+':00Z'),...(times?{start:parseDayTime(day,times[1]),end:parseDayTime(day,times[2])}:{})});
  }
  if(!rows.length&&/advn=/.test(html))throw Error('FAA list format changed');
  return rows;
 }
 export function detail(html){
  const body=html.match(/<pre[^>]*>([\s\S]*?)<\/pre>/i)?.[1]||'';
- const remarks=clean(body.match(/REMARKS:\s*([\s\S]*?)(?=ASSOCIATED RESTRICTIONS:|MODIFICATIONS:|ROUTES:|$)/i)?.[1]);
- return remarks.slice(0,600);
+ return clean(body.match(/REMARKS:\s*([\s\S]*?)(?=ASSOCIATED RESTRICTIONS:|MODIFICATIONS:|ROUTES:|$)/i)?.[1]).slice(0,600);
+}
+// Labeled lines from the message body. Program notices have no REMARKS and carry their window only here.
+export function details(html,day){
+ const body=(html.match(/<pre[^>]*>([\s\S]*?)<\/pre>/i)?.[1]||'').replace(/<[^>]*>/g,'');
+ const line=k=>clean(body.match(new RegExp('^[ \\t]*'+k+':[ \\t]*(.*)$','im'))?.[1]).slice(0,200);
+ const program=[['Reason','IMPACTING CONDITION'],['Average delay','AVERAGE DELAY'],['Maximum delay','MAXIMUM DELAY'],['Comments','COMMENTS']].map(([n,k])=>[n,line(k)]).filter(x=>x[1]).map(x=>x.join(': ')).join('. ');
+ const window=body.match(/EFFECTIVE TIME:?\s*(\d{6})\s*-\s*(\d{6})/i);
+ return {remarks:detail(html)||program,reason:line('REASON')||undefined,extension:line('PROBABILITY OF EXTENSION')||undefined,changes:line('MODIFICATIONS')||undefined,
+  ...(window?{from:parseDayTime(day,window[1]),until:parseDayTime(day,window[2])}:{})};
 }
