@@ -30,7 +30,8 @@ export function plain(r){
   const v=t.match(/VOLCANIC ACTIVITY BULLETIN - (.+)/)?.[1];
   if(v)return {headline:'Volcano notice for pilots: '+up(v.toLowerCase()),text:'The FAA passed on a bulletin about this volcano. The list does not say how active it is.'+quote(m)};
   const head=up(body.replace(/_(?:RQD|FYI)$/,'').replace(/_/g,' ').toLowerCase()).replace(/\bmco\b/i,'Orlando').replace(/\bnatots\b/i,'North Atlantic tracks').replace(/\bla basin\b/i,'Los Angeles area').replace(/\bz[a-z]{2}\b/gi,z=>center[z.toUpperCase()]?center[z.toUpperCase()]+' center':z).replace(/\b(florida|denver|mexico)\b/g,up).replace(/\bus\b/i,'US');
-  return {headline:up(head),text:(m?until.trim()+quote(m.slice(0,500)):'The FAA list gives only this title. Open the source for details.'+until).trim()};
+  const wait=/DELAYS/.test(t)?+(m.match(/(?:TO|OF) (\d+) MINUTES/)?.[1]||0):0;
+  return {headline:up(head)+(wait>=30?': up to '+span(wait):''),stop:wait>=60,text:(m?until.trim()+quote(m.slice(0,500)):'The FAA list gives only this title. Open the source for details.'+until).trim()};
  }
  if(r.role==='Airport disruptions'){
   const [code,why='',avg]=t.split(' · '),name=airport(code),long=avg?.match(/(?:(\d+) hours?)?(?: and )?(?:(\d+) minutes?)? average/),mins=long?(+long[1]||0)*60+(+long[2]||0):0;

@@ -48,9 +48,9 @@ async function main(dir){
    for(const x of old)if(!x.key.startsWith(day)&&(x.end?x.end>now:now-x.at<864e5))rows.push(x);
    for(const x of rows){const p=prior.get(x.key);if(p?.title===x.title)for(const f of ['remarks','reason','extension','changes','start','end','read'])x[f]??=p[f]}
    const want=/RQD|RMD|CLOSURE|GROUND STOP|GROUND DELAY|AIRSPACE FLOW|DELAYS|SUSPENSION|CAPPING|DROP TIMES|CHANGE OF DESTINATION|CNX|CANCEL/i;
-   for(const x of rows.filter(x=>x.read!==3&&want.test(x.title)&&(!x.end||x.end>now)).sort((a,b)=>b.at-a.at).slice(0,25)){
-    try{const html=await get(x.url),{from,until,...more}=F.details(html,x.key.slice(0,10));Object.assign(x,more,{read:3});if(!/RQD \/|GROUND DELAY|AIRSPACE FLOW/.test(x.title))x.raw=html.slice(Math.max(0,html.search(/<pre/i))).slice(0,1500);if(from<until){x.start??=from;x.end??=until}}catch{}
-    await wait(700);
+   for(const x of rows.filter(x=>x.read!==3&&want.test(x.title)&&(!x.end||x.end>now)).sort((a,b)=>b.at-a.at).slice(0,60)){
+    try{const {from,until,...more}=F.details(await get(x.url),x.key.slice(0,10));Object.assign(x,more,{read:3});delete x.raw;if(from<until){x.start??=from;x.end??=until}}catch{}
+    await wait(500);
    }
    return rows;
   }),

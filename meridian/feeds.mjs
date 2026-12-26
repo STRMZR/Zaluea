@@ -115,7 +115,7 @@ export function details(html,day){
  // Free text sits under MESSAGE, before or after the other labels, so keep whatever is left once the known lines are removed.
  const message=clean(body.replace(/^[ \t]*ATCSCC ADVZY.*$/gim,'').replace(/^[ \t]*(?:EVENT TIME|CONSTRAINED FACILITIES|EFFECTIVE TIME|SIGNATURE|TMI ID):?[^\n]*(?:\n[ \t]*\d{6}\s*-\s*\d{6}[^\n]*)?/gim,'').replace(/^[ \t]*(?:\d{6}\s*-\s*\d{6}|\d\d\/\d\d\/\d\d\s+\d\d:\d\d.*)[ \t]*$/gm,'').replace(/^[ \t]*MESSAGE:/gim,'')).slice(0,600);
  // The period a program or event covers is more useful than the period its message is valid.
- const period=body.match(/(?:CUMULATIVE PROGRAM PERIOD|PROGRAM PERIOD|ARRIVALS ESTIMATED FOR|EVENT TIME):?\s*(\d\d)\/(\d{4})Z?\s*-\s*(\d\d)\/(\d{4})/i),effective=body.match(/EFFECTIVE TIME:?\s*(\d{6})\s*-\s*(\d{6})/i);
+ const period=body.match(/(?:CUMULATIVE PROGRAM PERIOD|PROGRAM PERIOD|ARRIVALS ESTIMATED FOR|EVENT TIME):?\s*(\d\d)\/(\d{4})Z?\s*-\s*(\d\d)\/(\d{4})/i),effective=html.replace(/<[^>]*>|&nbsp;/g,' ').match(/EFFECTIVE TIME:?\s*(\d{6})\s*-\s*(\d{6})/i); // On the live page this sits in a table after the message.
  const window=period?[0,period[1]+period[2],period[3]+period[4]]:effective;
  return {remarks:detail(html)||program||message,reason:line('REASON')||undefined,extension:line('PROBABILITY OF EXTENSION')||undefined,changes:line('MODIFICATIONS')||undefined,
   ...(window?{from:parseDayTime(day,window[1]),until:parseDayTime(day,window[2])}:{})};

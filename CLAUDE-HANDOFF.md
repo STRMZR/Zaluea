@@ -10,7 +10,7 @@ Live: https://strmzr.github.io/Zaluea/ · main is authoritative. hosted-phone-ap
 - .github/workflows/meridian.yml → cloud/collect.mjs → cloud/review.mjs → data branch. No provider secrets. Free standard public Linux runner. The workflow replaces data every run. Never commit watcher output to main.
 - cloud/free.mjs + cloud/cpu/model.mjs use Qwen2.5 0.5B Instruct Q4_K_M via llama.cpp to select source excerpts for priority manager and lead reports. Routine reports and model failures use source text. The current questions are end-time templates. This is not open-ended agent reasoning. Paid provider code is dormant. Keep it off.
 - cloud/plain.mjs (no model, no cost) turns coded notices into plain sentences from parsed fields and unbroken source quotes, sets importance (hour-plus average delay, ground stop or priority 2+), and adds questions, answers and same-airport links that a source field supports. hosted/data.mjs lead() writes the combined brief from those reports. Two FAA lists count as one source.
-- FAA details now read MESSAGE and the program or event period. Before 2026-12-26 19:45 UTC only REMARKS was read, so closures and delay notices showed a title only.
+- FAA details read the free text of informational notices (the live page has no MESSAGE label inside <PRE>, just the lines after EVENT TIME and CONSTRAINED FACILITIES) and the program, event or effective period. Each notice's detail page is fetched once (`read:3`); raise that number after changing the parser.
 - Verified push run 51996217379 checked 15/15 feeds and published 86 reports, 9 Qwen-ranked and 77 rules. Local 84-item benchmark took 32 seconds after installation. Model-free fallback processed all 84. All 18 Node tests passed.
 
 ## Next, in priority order

@@ -65,7 +65,7 @@ test('FAA messages and program periods are read, not just remarks',()=>{
  assert.equal(d.remarks,'SEVERAL OCEANIC ROUTES ARE CLOSED DUE TO VOLUME. USERS SHOULD FILE ALTERNATE ROUTING.');assert.equal(d.from,Date.parse('2026-12-26T14:30Z'));assert.equal(d.until,Date.parse('2026-12-27T00:00Z'));
 });
 test('FAA message text is found after the labels too',()=>{
- const d=details('<PRE>ATCSCC ADVZY 061 DCC 12/26/2026 ARRIVAL DELAYS\nEVENT TIME: 26/1200 - 27/0200\nCONSTRAINED FACILITIES: ZJX ZMA\n\nMESSAGE:\nUSERS CAN EXPECT ARRIVAL DELAYS OF UP TO 30 MINUTES.\n\nEFFECTIVE TIME:\n261153-270230\n\nSIGNATURE:\n26/12/26 11:53\n</PRE>','2026-12-26');
+ const d=details('<PRE>ATCSCC ADVZY 061 DCC 12/26/2026 ARRIVAL DELAYS\nEVENT TIME: 26/1200 - 27/0200\nCONSTRAINED FACILITIES: ZJX ZMA\n\nMESSAGE:\nUSERS CAN EXPECT ARRIVAL DELAYS OF UP TO 30 MINUTES.\n\n</PRE><P>EFFECTIVE TIME:&nbsp;</P></TD><TD>261153-270230</TD>','2026-12-26');
  assert.equal(d.remarks,'USERS CAN EXPECT ARRIVAL DELAYS OF UP TO 30 MINUTES.');
 });
 test('plain wording keeps source facts, status and quotes without guessing',()=>{
@@ -76,6 +76,7 @@ test('plain wording keeps source facts, status and quotes without guessing',()=>
  assert.equal(mia.headline,'Required route: Miami and nearby airports via deep water');assert.ok(mia.text.includes('“THIS ROUTE IS FOR INTERNATIONAL ARRIVALS TO MIA AREA. IMPLEMENTED DUE TO SPECIAL OPERATIONS.”'));assert.ok(!/Cuba|militar/i.test(mia.text));
  assert.equal(route('FCA020:MIA_VIA_MOGAE'),'Miami via MOGAE');assert.ok(route('GA_TO_SUA').endsWith('SUA'));
  assert.match(plain({...faa,title:'FCA RQD / NAME: X / CONSTRAINED AREA: CZY / VALID: Y'}).text,/Toronto/);
+ const late=present([{...faa,id:'d',title:'MCO AND SOUTH FLORIDA AIRPORTS DEPARTURE DELAYS',remarks:'USERS CAN EXPECT DEPARTURE DELAYS OF 60 TO 120 MINUTES DUE TO VOLUME.'}],[])[0];assert.match(late.headline,/up to 2 hours/);assert.equal(late.level,'important');
  const nas={id:'n',role:'Airport disruptions',track:'airports',title:'SFO · other · 1 hour and 47 minutes average',at:now,releasedAt:now,url:'https://x.gov/2'};
  assert.match(plain({...nas,title:'HNL · !HNL 11/428 HNL AD AP CLSD TO F-35 VTOL 2611261248-2712291800'}).text,/does not close.*Dec 29, 2027/);
  const rows=present([{...gdp,was:{num:'081',ends:now,basis:'same name'},ends:now+36e5},nas],[nas]);
