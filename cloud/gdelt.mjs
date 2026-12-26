@@ -48,12 +48,13 @@ export function stories(pool,old=[],covered=[],now=Date.now(),perDay=14,perRun=3
 // Files are named by the clock, every 15 minutes. A new one can be missing for up to an hour, so it is tried again every 12 minutes for 2 hours, then skipped.
 export function gdeltFiles(s,now=Date.now()){
  const newest=Math.floor((now-5*min)/(15*min))*15*min,done=new Set(s?.done||[]),tried=s?.tried||{},out=[];
- for(let t=newest-(s?.done?.length?7:3)*15*min;t<=newest;t+=15*min){const k=timeStamp(t);if(!done.has(k)&&!(now-tried[k]<11.5*min))out.push(k)}
+ for(let t=newest-(s?.from?7:3)*15*min;t<=newest;t+=15*min){const k=timeStamp(t);if(!(s?.from>k)&&!done.has(k)&&!(now-tried[k]<11.5*min))out.push(k)}
  return out.slice(-4);
 }
 export const gdeltDue=(s,now=Date.now())=>gdeltFiles(s,now).length>0;
 export async function gdelt(s,download,covered,now=Date.now()){
  const files=gdeltFiles(s,now),done=new Set(s.done||[]),tried=Object.fromEntries(Object.entries(s.tried||{}).filter(([k])=>now-stampTime(k)<3*60*min));
+ s.from??=files[0];
  let pool=(s.pool||[]).filter(r=>now-r.at<12*60*min),bad='';
  for(const k of files){tried[k]=now;try{const f=readFile(await download(base+k+'.gkg.csv.zip'),stampTime(k));pool.push(...f.rows);s.read=f.total;done.add(k);s.latest=now}catch(e){if(!/HTTP 404/.test(e.message))bad=(e.cause?.code||e.message)+' for '+k}}
  s.done=[...done].sort().slice(-14);s.tried=tried;s.pool=pool.sort((a,b)=>a.at-b.at).slice(-1500);
