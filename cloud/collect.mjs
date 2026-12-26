@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import * as F from '../meridian/feeds.mjs';
 import {compile,tracks} from '../meridian/reviewer.mjs';
 import {locate} from './places.mjs';
+import {gdelt,gdeltDue} from './gdelt.mjs';
+import {refresh} from './prices.mjs';
 import {signature} from '../meridian/track.mjs';
 const track=new Map(tracks.flatMap(t=>t.roles.map(r=>[r,t.id]))),skip=new Set(['Flight samples','Coastal AIS']);
 // Pure: turns compiled facts into releases not seen before. Kept separate so it can be tested.
@@ -33,17 +35,32 @@ async function main(dir){
  const load=(f,d)=>{try{return JSON.parse(fs.readFileSync(dir+'/'+f,'utf8'))}catch{return d}},store=(f,v)=>fs.writeFileSync(dir+'/'+f,JSON.stringify(v));
  const format=2; // Raise when parsing changes, so old text is not re-queued as updates.
  let state=load('state.json',{}),queue=load('queue.json',[]);if(state.format!==format){state={format,sources:{},history:{},seen:{}};queue=[]}
- async function get(url){
-  const r=await fetch(url,{signal:AbortSignal.timeout(40000),headers:{'User-Agent':'MeridianPersonal/1.0',...(url.includes('digitraffic.fi')?{'Digitraffic-User':'MeridianPersonal/1.0'}:{})}});
-  if(!r.ok)throw Error('HTTP '+r.status);const b=await r.text();if(b.length>25e6)throw Error('Size limit');return b;
+ const agent=url=>({'User-Agent':'MeridianPersonal/1.0',...(url.includes('digitraffic.fi')?{'Digitraffic-User':'MeridianPersonal/1.0'}:{})}),parser=3; // Raise parser when a feed is read differently, so unchanged pages are read again.
+ let asked=0,saved=0;
+ // Sends back the tag a source gave last time, so an unchanged page costs it almost nothing. Returns null when nothing changed.
+ async function get(url,s){
+  if(s&&s.parser!==parser){delete s.tags;s.parser=parser}
+  const tags=s?.url===url?s.tags:null;asked++;
+  const r=await fetch(url,{signal:AbortSignal.timeout(40000),headers:{...agent(url),...(tags?.etag?{'If-None-Match':tags.etag}:{}),...(tags?.modified?{'If-Modified-Since':tags.modified}:{})}});
+  const h=k=>r.headers.get(k),fresh=/no-(?:store|cache)/i.test(h('cache-control')||'')?0:Math.max(0,+(h('cache-control')?.match(/max-age=(\d+)/)?.[1]||0)-+(h('age')||0));
+  if(s&&(r.ok||r.status===304)){s.url=url;s.hold=Math.max(fresh*1000,s.ttl||0)}
+  if(r.status===304){saved++;return null}
+  if(r.status===429||r.status===503){if(s)s.hold=Math.max((+h('retry-after')||0)*1000,15*min);throw Error('Asked to slow down')}
+  if(!r.ok)throw Error('HTTP '+r.status);const b=await r.text();if(b.length>25e6)throw Error('Size limit');
+  if(s){s.tags={etag:h('etag'),modified:h('last-modified')};s.ttl=Math.min(60,+(b.slice(0,5000).match(/<ttl>(\d+)<\/ttl>/)?.[1]||0))*min;s.hold=Math.max(s.hold,s.ttl)}
+  return b;
  }
+ const download=async url=>{asked++;const r=await fetch(url,{signal:AbortSignal.timeout(60000),headers:agent(url)});if(!r.ok)throw Error('HTTP '+r.status);const b=Buffer.from(await r.arrayBuffer());if(b.length>6e7)throw Error('Size limit');return b};
+ // Each source is asked no more often than it publishes: our own minimum, its cache time or its stated ttl, whichever is longest.
  async function task(k,period,fn){
   const s=state.sources[k]??={};s.period=Math.max(period,30*min);
-  if(s.fetched&&!s.error&&now-s.fetched<period-min)return;
-  try{Object.assign(s,{value:await fn(),fetched:Date.now(),error:null})}catch(e){s.error=String(e.cause?.code||e.message).slice(0,120)}
+  if(s.next&&now<s.next-45000&&s.parser===parser)return;
+  s.parser??=0;s.hold=0;
+  try{const v=await fn(s);if(v!=null)s.value=v;s.fetched=Date.now();s.error=null}catch(e){delete s.tags;s.error=String(e.cause?.code||e.message).slice(0,120)}
+  s.parser=parser;s.next=now+Math.min(Math.max(period,s.hold||0),Math.max(period,60*min));
  }
  await Promise.all([
-  task('faa',0,async()=>{
+  task('faa',3*min,async()=>{
    const old=state.sources.faa?.value||[],prior=new Map(old.map(x=>[x.key,x])),rows=F.advisories(await get(F.listURL(day)),day);
    for(const x of old)if(!x.key.startsWith(day)&&(x.end?x.end>now:now-x.at<864e5))rows.push(x);
    for(const x of rows){const p=prior.get(x.key);if(p?.title===x.title)for(const f of ['remarks','reason','extension','changes','start','end','read'])x[f]??=p[f]}
@@ -54,9 +71,14 @@ async function main(dir){
    }
    return rows;
   }),
-  ...[['nas',0,F.nas],['hazards',0,F.rss],['storms',0,F.rss],['policy',0,F.rss],['transport',0,F.rss],['world',0,F.rss],['shipping',0,F.rss],['register',60*min,s=>F.register(JSON.parse(s))],['transits',360*min,F.transits]].map(([k,p,f])=>task(k,p,async()=>f(await get(F.feeds[k])))),
-  (async()=>{for(const c of Object.keys(F.series)){await task(c,60*min,async()=>F.oil(await get(F.oilURL(c)),c));await wait(700)}})()
+  // Minutes between checks. The FAA pages change by the minute. The rest publish more slowly.
+  ...[['nas',3,F.nas],['hazards',10,F.rss],['storms',30,F.rss],['policy',15,F.rss],['transport',60,F.rss],['world',9,F.rss],['shipping',15,F.rss],['fed',9,F.fed],['fedrules',30,F.fed],['register',120,s=>F.register(JSON.parse(s))],['transits',360,F.transits]].map(([k,p,f])=>task(k,p*min,async s=>{const b=await get(F.feeds[k],s);return b==null?null:f(b)})),
+  (async()=>{for(const c of Object.keys(F.series)){await task(c,120*min,async s=>{const b=await get(F.oilURL(c),s);return b==null?null:F.oil(b,c)});if(state.sources[c].fetched>=now)await wait(700)}})()
  ]);
+ const titles=['world','shipping'].flatMap(k=>state.sources[k]?.value||[]).map(x=>x.title);
+ if(gdeltDue(state.sources.gdelt,now))await task('gdelt',3*min,s=>gdelt(s,download,titles,now));
+ const prices=load('prices.json',{}),book=load('paper.json',null);if(book?.start)prices.keep=new Date(book.start-400*864e5).toISOString().slice(0,10);
+ const priced=await refresh(prices,get,now);store('prices.json',prices);if(priced.length)console.log('Prices: '+priced.join(', '));
  const view=compile(state,Date.now()),fresh=newReleases(state,view.facts).map(f=>({...f,...locate(f,state.sources.hazards?.value)}));
  // Everything in force right now, for the map.
  // Keep what a replaced notice said, so the change can be stated from the source.
@@ -67,6 +89,7 @@ async function main(dir){
  queue=activeRows(current,[...fresh,...queue]);store('queue.json',queue);store('state.json',state);
  const health=Object.fromEntries(Object.entries(state.sources).map(([k,s])=>[k,{fetched:s.fetched,error:s.error,items:Array.isArray(s.value)?s.value.length:s.value?1:0}]));store('health.json',{at:Date.now(),health});
  for(const [k,h] of Object.entries(health))console.log((h.error?'FAIL ':'ok   ')+k+' '+(h.error||h.items+' items'));
+ console.log(asked+' requests, '+saved+' answered "unchanged"');
  console.log(fresh.length+' new releases, '+queue.length+' waiting for review');
 }
 if(process.argv[1]===new URL(import.meta.url).pathname)await main(process.argv[2]||'data');

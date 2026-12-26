@@ -16,7 +16,8 @@ export const feeds = {
  hazards:'https://www.gdacs.org/xml/rss.xml', storms:'https://www.nhc.noaa.gov/index-at.xml',
  policy:'https://www.whitehouse.gov/briefings-statements/feed/', transport:'https://www.transportation.gov/rss.xml',
  register:'https://www.federalregister.gov/api/v1/documents.json?conditions%5Bagencies%5D%5B%5D=federal-aviation-administration&order=newest&per_page=10',
- world:'https://feeds.bbci.co.uk/news/world/rss.xml', shipping:'https://www.maritime-executive.com/articles.rss'
+ world:'https://feeds.bbci.co.uk/news/world/rss.xml', shipping:'https://www.maritime-executive.com/articles.rss',
+ fed:'https://www.federalreserve.gov/feeds/press_monetary.xml', fedrules:'https://www.federalreserve.gov/feeds/press_bcreg.xml'
 };
 export const airURL=area=>'https://api.adsb.lol/v2/point/'+areas[area].join('/')+'/65';
 export const oilURL=code=>'https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s='+code+'&f=W';
@@ -36,7 +37,9 @@ export function oil(s,code){
  }
  const last=required(rows).at(-1),prev=rows.at(-2);
  if(!prev||Date.parse(last.day)-Date.parse(prev.day)!==604800000)throw Error('Weekly pair unavailable');
- return {name:series[code],...last,delta:last.kb-prev.kb,history:rows.slice(-52),release:s.match(/Release Date:\s*([\d/]+)/i)?.[1]};
+ // How unusual this week's change is next to the same season in the last five years.
+ const change=rows.slice(1).map((r,i)=>({t:Date.parse(r.day),d:r.kb-rows[i].kb})),now=change.at(-1),like=change.slice(0,-1).filter(c=>now.t-c.t<5.2*365.25*864e5&&Math.abs(((now.t-c.t)/864e5+182.6)%365.25-182.6)<=17).map(c=>c.d),mean=like.reduce((a,b)=>a+b,0)/like.length,sd=Math.sqrt(like.reduce((a,b)=>a+(b-mean)**2,0)/(like.length-1));
+ return {name:series[code],...last,delta:last.kb-prev.kb,...(like.length>=12&&sd>0?{usual:Math.round(mean),surprise:+((now.d-mean)/sd).toFixed(2)}:{}),history:rows.slice(-52),release:s.match(/Release Date:\s*([\d/]+)/i)?.[1]};
 }
 export function transits(csv){
  const [h,...lines]=csv.trim().split(/\r?\n/),fields=h.split(','),idx=k=>fields.indexOf(k);
@@ -74,6 +77,9 @@ export function rss(xml){
   return {title:tag(s,'title').slice(0,260),url:http(tag(s,'link')||clean(s.match(/<link[^>]+href="([^"]+)"/)?.[1])),at:Date.parse(tag(s,'pubDate')||tag(s,'updated')),type:tag(s,'gdacs:eventtype'),level:tag(s,'gdacs:alertlevel'),...(/^https?:\/\/(?:www\.)?(?:bbc|maritime-executive)\.co/.test(tag(s,'link'))?{summary:tag(s,'description').slice(0,300)}:{}),...(lat&&lon&&valid(+lat,+lon)?{lat:+lat,lon:+lon}:{})};
  }).filter(x=>x.title&&Number.isFinite(x.at)).sort((a,b)=>b.at-a.at).slice(0,160);
 }
+// Federal Reserve: rate decisions, projections, minutes of rate meetings, emergency lending and major bank rules. Routine notices are dropped.
+const fedKeep=/FOMC statement|economic projections|Minutes of the Federal Open Market|discount rate (?:increase|decrease|change|action)|emergency|liquidity|lending (?:facility|program)|swap lines?|balance sheet|open market operations|unscheduled|intermeeting|stress test|capital (?:requirement|framework|rule|surcharge)|bank (?:failure|closure)|systemic/i,fedDrop=/tentative schedule|comment period|dollar thresholds?|technical|community bank leverage calculator|appoint|advisory council/i;
+export const fed=xml=>rss(xml).filter(x=>fedKeep.test(x.title)&&!fedDrop.test(x.title));
 export function nas(xml){
  const at=Date.parse(tag(xml,'Update_Time'));
  if(!Number.isFinite(at))throw Error('NAS update unavailable');

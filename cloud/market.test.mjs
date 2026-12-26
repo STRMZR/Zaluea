@@ -1,0 +1,90 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {deflateRawSync} from 'node:zlib';
+import {classify,gdelt,gdeltDue,readFile,stories,tidy} from './gdelt.mjs';
+import {bondIndex,daily,dollar,due,expected,history,rates,refresh,yields} from './prices.mjs';
+import {companies,context,fit,judge,newsCheck,run,rules,shock,simulate,study} from './market.mjs';
+import {drawdown,luck,score} from './metrics.mjs';
+import {fed} from '../meridian/feeds.mjs';
+// Worked out separately with NumPy.
+const EXPECT={"sharpe": 4.31, "sortino": 7.24, "vol": 9.83, "mdd": -1.2, "skew": -0.4, "kurt": -0.83, "beta": 2.0, "psr": 88};
+const now=Date.parse('2026-12-28T18:00Z'),day=864e5;
+const bd=(from,n)=>{const o=[];for(let t=Date.parse(from);o.length<n;t+=day)if(![0,6].includes(new Date(t).getUTCDay()))o.push(new Date(t).toISOString().slice(0,10));return o};
+const row=(d,site,url,title,src='1')=>{const c=Array(27).fill('');c[0]='x';c[1]=d;c[2]=src;c[3]=site;c[4]=url;c[26]='<PAGE_TITLE>'+title+'</PAGE_TITLE>';return c.join('\t')};
+const zip=t=>{const n=Buffer.from('a.csv'),d=deflateRawSync(Buffer.from(t)),h=Buffer.alloc(30);h.writeUInt32LE(0x04034b50,0);h.writeUInt16LE(8,8);h.writeUInt16LE(n.length,26);return Buffer.concat([h,n,d])};
+test('GDELT keeps transport and energy stories that two outlets wrote separately',async()=>{
+ assert.equal(classify('Oil tanker struck by drone in Red Sea, crew safe'),'Shipping coverage');assert.equal(classify('Explosion shuts major oil refinery in Texas'),'Energy coverage');assert.equal(classify('Airspace closed after missile attack near capital'),'Aviation coverage');
+ for(const t of ['Tanker truck fire closes highway near Springfield','Refinery stocks to watch as crude jumps after attack','Opinion: why the pipeline attack changes everything','Local football team wins after airport delay cancelled','Port St. Lucie man arrested after fire at home'])assert.equal(classify(t),null,t);
+ assert.equal(tidy('Tanker hit in Red Sea &#x2019;again&#x2019; | Example News'),'Tanker hit in Red Sea ’again’');
+ const f=readFile(zip([row('1','reuters.com','https://reuters.com/a','Oil tanker struck by drone in Red Sea, crew safe'),row('1','b.org','https://b.org/a','Football scores roundup for the weekend games'),row('1','c.org','ftp://c','x'),''].join('\n')),now);assert.equal(f.total,2);assert.equal(f.rows.length,1);
+ const p=(t,d,a=now)=>({t,d,u:'https://'+d+'/1',at:a,role:classify(t)}),one='Oil tanker struck by drone in Red Sea, crew safe';
+ assert.equal(stories([p(one,'a.com'),p(one,'b.com'),p(one,'c.com')],[],[],now).length,0,'one wire story copied three times is one source');
+ const two=stories([p(one,'a.com'),p(one,'b.com'),p('Drone strikes oil tanker in Red Sea off Yemen','reuters.com')],[],[],now);assert.equal(two.length,1);assert.equal(two[0].outlets,2);assert.match(two[0].url,/reuters/);
+ assert.equal(stories([p(one,'a.com'),p('Drone strikes oil tanker in Red Sea off Yemen','reuters.com')],[],['Red Sea: drone hits oil tanker'],now).length,0,'already covered by another feed');
+ assert.equal(stories([p(one,'a.com'),p('Drone strikes oil tanker in Red Sea off Yemen','reuters.com')],two,[],now).length,1,'not listed twice');
+ const got=[],s={},file=zip(row('1','reuters.com','https://reuters.com/a',one)),dl=async u=>{got.push(u);return u.endsWith('.txt')?Buffer.from('1 a http://data.gdeltproject.org/gdeltv2/20261228174500.gkg.csv.zip'):file};
+ await gdelt(s,dl,[],now);assert.equal(got.length,2);assert.equal(s.stamp,'20261228174500');assert.ok(!gdeltDue(s,Date.parse('2026-12-28T18:01Z')));assert.ok(gdeltDue(s,Date.parse('2026-12-28T18:03Z')));await gdelt(s,dl,[],now);assert.equal(got.length,3,'the same file is never downloaded twice');
+});
+test('Federal Reserve feed keeps decisions and drops routine notices',()=>{
+ const item=t=>'<item><title>'+t+'</title><link>https://www.federalreserve.gov/x.htm</link><pubDate>Wed, 09 Dec 2026 19:00:00 GMT</pubDate></item>';
+ const r=fed('<rss>'+['Federal Reserve issues FOMC statement','Federal Reserve announces revised tentative schedule of Federal Open Market Committee meetings in 2027','Agencies announce dollar thresholds for exemption','Agencies issue final rules to modernize the capital framework','Agencies extend comment period on capital requirement proposal',"Minutes of the Board's discount rate meetings on October 19"].map(item).join('')+'</rss>').map(x=>x.title);
+ assert.deepEqual(r,['Federal Reserve issues FOMC statement','Agencies issue final rules to modernize the capital framework']);
+});
+test('official price pages are read correctly and only when something new is due',async()=>{
+ const weeks=Array.from({length:8},(_,i)=>new Date(Date.UTC(2026,10,2+7*i))),mon='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' '),lab=t=>mon[t.getUTCMonth()]+'-'+String(t.getUTCDate()).padStart(2,' ');
+ const h=history('<table>'+weeks.map((w,i)=>'<tr><td>&nbsp;&nbsp;'+w.getUTCFullYear()+' '+lab(w)+' to '+lab(new Date(+w+4*day))+'</td>'+[0,1,2,3,4].map(j=>'<td>'+(i===7&&j>1?'':(80+i+j/10).toFixed(2))+'</td>').join('')+'</tr>').join('')+'</table>');
+ assert.equal(h['2026-11-02'],80);assert.equal(h['2026-12-22'],87.1);assert.equal(h['2026-12-23'],undefined);
+ const p=daily('<h2>Wholesale Spot Petroleum Prices, 12/24/26 Close</h2><table><tr><td>Product</td><td>Area</td><td>Price</td></tr><tr><td rowspan=2>Crude Oil ($/barrel)</td><td>WTI</td><td>86.64</td><td>+2.6</td></tr><tr><td>Brent</td><td>93.05</td><td>+1.1</td></tr><tr><td rowspan=2>Heating Oil</td><td>NY Harbor</td><td>3.33</td><td>+1</td></tr><tr><td>Gulf Coast</td><td>3.27</td><td>+1</td></tr></table><h2>Retail Petroleum Prices</h2><h2>Financial Indicators, 12/24/26 Close</h2><table><tr><td>S&amp;P 500 Index</td><td>7318.07</td></tr></table>');
+ assert.deepEqual([p.WTI,p.BRENT.v,p.HEATING.v,p.SPX],[{d:'2026-12-24',v:86.64},93.05,3.33,{d:'2026-12-24',v:7318.07}]);
+ const y=yields('Date,"2 Yr","10 Yr"\n12/24/2026,4.85,5.04\n12/23/2026,4.86,5.03');assert.equal(y.ten['2026-12-24'],5.04);
+ const b=bondIndex({'2026-12-23':5,'2026-12-24':5,'2026-12-28':5.1});assert.ok(Math.abs(b['2026-12-24']-100.0137)<.001);assert.ok(b['2026-12-28']<99.4&&b['2026-12-28']>99.2,'a 0.1 point rise costs about 0.8%');
+ assert.ok(Math.abs(dollar({USD:1,JPY:100,GBP:1,CAD:1,SEK:10,CHF:1})-50.14348112*100**.136*10**.042)<1e-6);
+ assert.equal(Object.keys(rates('<Cube><Cube time="2026-12-24"><Cube currency="USD" rate="1.0695"/><Cube currency="JPY" rate="173.21"/><Cube currency="GBP" rate="0.837"/><Cube currency="CHF" rate="0.92"/><Cube currency="SEK" rate="11.2"/><Cube currency="CAD" rate="1.53"/></Cube></Cube>')).length,1);
+ assert.equal(expected(Date.parse('2026-12-28T12:00Z'),13,1),'2026-12-24');assert.equal(expected(Date.parse('2026-12-29T14:00Z'),13,1),'2026-12-28');
+ assert.ok(!due({tried:1},'2026-12-28','2026-12-28',now));assert.ok(!due({tried:now-20*60000},'2026-12-24','2026-12-28',now,30));assert.ok(due({tried:now-31*60000},'2026-12-24','2026-12-28',now,30));assert.ok(!due({tried:now-31*60000,empty:2},'2026-12-24','2026-12-28',now,30),'backs off when nothing is new');
+ let calls=0;const st={};await refresh(st,async()=>{calls++;throw Error('down')},now,async()=>{});const first=calls;await refresh(st,async()=>{calls++;throw Error('down')},now+3*60000,async()=>{});assert.equal(calls,first,'a failing source is not hammered every 3 minutes');
+});
+const ds=bd('2026-01-01',256),walk=(seed,s,start,mix)=>{let x=seed,v=start;const o={},r={};ds.forEach(d=>{x=(x*1103515245+12345)%2147483648;const e=(x/2147483648-.5)*2*s,q=(mix?.[d]??0)+e;r[d]=q;v*=Math.exp(q);o[d]=v});return {o,r}};
+const world=()=>{const w=walk(1,.02,80),half=m=>Object.fromEntries(Object.entries(w.r).map(([d,r])=>[d,m*r]));return {WTI:w.o,BRENT:walk(2,.004,85,half(.95)).o,GASOLINE:walk(3,.012,2.4,half(.7)).o,DIESEL:walk(4,.01,3.2,half(.8)).o,HEATING:walk(5,.01,3.3,half(.8)).o,JET:walk(6,.01,3,half(.8)).o,PROPANE:walk(7,.02,1,half(.3)).o,NATGAS:walk(8,.035,3).o,USD:walk(9,.004,104,half(-.1)).o,TREASURY:walk(10,.004,100).o,SPX:walk(11,.01,7000).o}};
+test('related markets are measured from real moves, not assumed',()=>{
+ const S=world(),y=Object.fromEntries(ds.map((d,i)=>[d,Math.sin(i)])),x=Object.fromEntries(ds.map((d,i)=>[d,Math.cos(i*1.7)])),z=Object.fromEntries(ds.map(d=>[d,2*y[d]-3*x[d]]));
+ const f=fit(z,{y,x});assert.ok(Math.abs(f.by.y.beta-2)<.06&&Math.abs(f.by.x.beta+3)<.09);assert.ok(f.r2>.99);
+ const v=study('BRENT',S,{stocks:{WCESTUS1:{name:'Commercial crude',delta:-6000,usual:-1000,surprise:-2}},passages:-.5,change:-20});assert.equal(v.drivers[0].k,'WTI');assert.ok(v.drivers[0].corr>.9);assert.ok(v.r2>.8);assert.ok(v.supply>0,'falling stocks and fewer tankers both support crude');
+ const flip={...S,USD:Object.fromEntries(ds.map(d=>[d,S.BRENT[d]*1.2]))},u=study('BRENT',flip).drivers.find(d=>d.k==='USD');assert.equal(u.usual,-1);assert.equal(u.seen,1);assert.ok(u.weight<=.5,'a link that flipped is trusted less');
+});
+test('stories become market effects only when the link is clear',()=>{
+ const s=(title,o={})=>shock({title,releasedAt:now,...o});
+ assert.ok(s('Houthi missile attack hits oil tanker in Red Sea').m.BRENT>.6);assert.equal(s('Korea Coast Guard Responds After Tankers Collide').m.BRENT,.15);assert.equal(s('Film festival opens in Cannes'),null);
+ assert.ok(s('Fire shuts oil refinery in Louisiana').m.GASOLINE>s('Fire shuts oil refinery in Louisiana').m.WTI);assert.ok(s('OPEC agrees to raise output again').m.BRENT<0);assert.ok(s('OPEC+ extends production cuts').m.BRENT>0);
+ assert.equal(s('Houthi attack on tanker in Red Sea despite ceasefire').m.BRENT,0);assert.ok(s('Strait of Hormuz closure lifted for ships').m.BRENT<0);assert.ok(s('US storm continues to disrupt holiday travel').m.NATGAS>0);
+});
+test('news alone never places a trade',()=>{
+ const v={related:0,trend:0,supply:null,z3:0};assert.match(judge('BRENT',.9,v).no,/Only 0 of 2/);assert.equal(judge('BRENT',.8,{...v,related:.4,trend:.3}).no,'');assert.match(judge('BRENT',.8,{...v,related:.4,trend:.3,z3:2}).no,/already moved/);assert.match(judge('BRENT',.8,{...v,related:.4,trend:-.8}).no,/other way/);assert.match(judge('BRENT',.2,{...v,related:1,trend:1}).no,/too weak/);
+});
+test('orders fill at the next close, never with hindsight, and the money adds up',()=>{
+ const S={WTI:{'2026-12-28':100,'2026-12-29':100,'2026-12-30':104,'2026-12-31':110,'2027-01-04':121}},o={id:'a',at:now,k:'WTI',dir:1,size:1000,stop:.1};
+ const a=simulate([o],S,now);assert.equal(a.closed.length,1);const t=a.closed[0];assert.equal(t.entryDate,'2026-12-29');assert.equal(t.exitDate,'2027-01-04');assert.equal(t.why,'Reached twice the risk');assert.ok(Math.abs(t.pnl-(210-1-1.21))<1e-9);assert.ok(Math.abs(a.equity-(10000+t.pnl))<1e-9);
+ const s=simulate([{...o,dir:-1}],S,now).closed[0];assert.equal(s.why,'Stop loss');assert.equal(s.exitDate,'2026-12-31');assert.ok(Math.abs(s.pnl-(-100-1-1.1))<1e-9);
+ assert.equal(simulate([{...o,at:Date.parse('2027-01-05T12:00Z')}],S,now).waiting.length,1);
+ const late=simulate([o],{WTI:{'2026-12-28':100}},now);assert.equal(late.waiting.length,1);assert.equal(late.equity,10000);
+});
+test('a full pass trades a confirmed story once, logs skips and survives missing data',()=>{
+ const S=world(),end=ds.at(-1),t=Date.parse(end+'T20:00Z');for(const k of ['WTI','BRENT','DIESEL','JET','HEATING'])for(const [i,d] of ds.slice(-12).entries())S[k][d]*=1+.004*i; // steady rise, no jump
+ const pin=(id,title)=>({id,title,url:'https://x.org/'+id,pinnedAt:t,releasedAt:t,strength:5,links:[],source:{title}}),args={prices:{series:S},state:{sources:{}},reports:[],pins:[pin('p','Houthi missile attack hits oil tanker in Red Sea'),pin('q','Korea Coast Guard Responds After Tankers Collide')],now:t};
+ const a=run({paper:null,...args});assert.equal(a.paper.orders.length,1);assert.ok(['BRENT','DIESEL','JET','WTI'].includes(a.paper.orders[0].k));assert.ok(a.paper.orders[0].size<=2500);assert.ok(a.paper.log.some(l=>l.id==='q'&&/weak/.test(l.no)));
+ const b=run({paper:a.paper,...args,now:t+3*60000});assert.equal(b.paper.orders.length,1,'the same story is not traded twice');assert.equal(b.paper.log.length,a.paper.log.length,'nothing is judged again until prices change');
+ assert.equal(b.market.waiting.length,1);assert.equal(b.market.companies.length,4);assert.ok(b.market.companies.every(c=>c.parts.length));
+ const e=run({paper:null,prices:{},state:{},reports:[],pins:args.pins,now:t});assert.equal(e.market.equity,10000);assert.equal(e.market.views.length,0);
+ const n=newsCheck([{id:'z',k:'WTI',dir:1,at:now}],{WTI:{'2026-12-29':100,'2026-12-30':101}});assert.equal(n.rows[0].after[1],1);assert.equal(n.by[0].right,1);assert.equal(n.by[1].n,0);
+});
+test('metrics match textbook values and stay blank until there is enough data',()=>{
+ const start=rules.start,r=[.01,-.005,.007,.002,-.012,.004,.009,-.003,.001,.006,-.008,.011,.003,-.002,.005,-.006,.008,.002,-.004,.007,.003,-.001];let v=start;const c=r.map((x,i)=>({d:bd('2027-01-04',22)[i],v:v*=1+x,g:.2}));
+ const T=[{pnl:120,ret:.05,R:1.2,size:1000,days:5,best:.06,worst:-.01,dir:1,k:'WTI',scene:'a',why:'x'},{pnl:-60,ret:-.03,R:-.6,size:1000,days:3,best:.01,worst:-.04,dir:-1,k:'BRENT',scene:'a',why:'y'},{pnl:90,ret:.04,R:.9,size:1000,days:7,best:.05,worst:-.02,dir:1,k:'WTI',scene:'b',why:'x'}];
+ const spx={};let p=7000;c.forEach((x,i)=>{p*=1+(i?r[i]*.5+.0005:0);spx[x.d]=p});
+ const m=score({curve:c,closed:T,open:[],equity:v,costs:3},{SPX:spx},rules);
+ assert.equal(m.reward.sharpe,EXPECT.sharpe);assert.equal(m.reward.sortino,EXPECT.sortino);assert.equal(m.risk.vol,EXPECT.vol);assert.equal(m.risk.maxDrawdown,EXPECT.mdd);assert.equal(m.risk.skew,EXPECT.skew);assert.equal(m.risk.kurtosis,EXPECT.kurt);assert.equal(m.market.beta,EXPECT.beta);assert.equal(m.reward.psr,EXPECT.psr);
+ assert.equal(m.trade.profitFactor,3.5);assert.equal(m.trade.payoff,1.75);assert.equal(m.trade.expectancy,50);assert.equal(m.trade.win,67);assert.equal(m.money.cagr,null);
+ assert.equal(score({curve:c.slice(0,5),closed:[],open:[],equity:start,costs:0},{},rules).reward.sharpe,null);
+ assert.deepEqual(drawdown([100,110,99,105,120]),{max:99/110-1,long:2,now:0});
+ assert.ok(Math.abs(luck([1,1,1,1,1])-1/32)<.012,'five straight wins happen by luck about 3% of the time');
+});

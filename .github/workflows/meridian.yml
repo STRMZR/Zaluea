@@ -14,21 +14,30 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: {node-version: 24}
-      - run: node --test meridian/test.mjs cloud/test.mjs
+      - run: node --test meridian/test.mjs cloud/test.mjs cloud/market.test.mjs
       - name: Check the sources
         run: |
           mkdir -p "$RUNNER_TEMP/data"
           if git fetch -q --depth 1 origin data; then git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/data"; fi
           node cloud/collect.mjs "$RUNNER_TEMP/data"
+      - name: Reuse the ranking model
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        continue-on-error: true
+        with:
+          path: |
+            ~/meridian-model
+            cloud/cpu/node_modules
+          key: qwen-74a4da8c-${{ hashFiles('cloud/cpu/package-lock.json') }}
       - name: Prepare free CPU ranking for important releases
         timeout-minutes: 3
         continue-on-error: true
         run: |
           node -e 'process.exit(require(process.argv[1]).some(q=>q.priority>=2)?0:1)' "$RUNNER_TEMP/data/queue.json" || node cloud/read.mjs "$RUNNER_TEMP/data" || exit 0
-          npm ci --prefix cloud/cpu --ignore-scripts --omit=optional --no-audit --no-fund
-          curl -fsSL --retry 1 --max-time 90 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf' -o "$RUNNER_TEMP/model.gguf"
-          echo "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db  $RUNNER_TEMP/model.gguf" | sha256sum -c -
-          echo "MERIDIAN_GGUF=$RUNNER_TEMP/model.gguf" >> "$GITHUB_ENV"
+          [ -d cloud/cpu/node_modules ] || npm ci --prefix cloud/cpu --ignore-scripts --omit=optional --no-audit --no-fund
+          M="$HOME/meridian-model/model.gguf"; mkdir -p "$HOME/meridian-model"
+          [ -f "$M" ] || curl -fsSL --retry 1 --max-time 90 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf' -o "$M"
+          echo "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db  $M" | sha256sum -c - || { rm -f "$M"; exit 1; }
+          echo "MERIDIAN_GGUF=$M" >> "$GITHUB_ENV"
       - name: Review without paid providers
         env:
           MERIDIAN_MAX_CALLS: '500'
@@ -36,6 +45,8 @@ jobs:
           if ! timeout 260s node cloud/review.mjs "$RUNNER_TEMP/data"; then
             MERIDIAN_GGUF='' node cloud/review.mjs "$RUNNER_TEMP/data"
           fi
+      - name: Update the paper account
+        run: node cloud/market.mjs "$RUNNER_TEMP/data" || echo "Paper account not updated this time"
       - name: Save to the data branch
         env: {TOKEN: '${{ github.token }}'}
         run: |

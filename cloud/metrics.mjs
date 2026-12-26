@@ -1,0 +1,24 @@
+// Every performance number, with the formula kept simple enough to check by hand. AGPL-3.0-only.
+const sum=a=>a.reduce((x,y)=>x+y,0),mean=a=>a.length?sum(a)/a.length:0,sd=a=>{if(a.length<2)return 0;const m=mean(a);return Math.sqrt(sum(a.map(x=>(x-m)**2))/(a.length-1))},Y=252;
+const phi=x=>{const t=1/(1+.2316419*Math.abs(x)),d=.3989422804*Math.exp(-x*x/2)*t*(.31938153+t*(-.356563782+t*(1.781477937+t*(-1.821255978+t*1.330274429))));return x>0?1-d:d};
+const pct=(x,n=2)=>x==null||!Number.isFinite(x)?null:+(100*x).toFixed(n),two=x=>x==null||!Number.isFinite(x)?null:+x.toFixed(2);
+export function drawdown(v){let top=-Infinity,at=0,max=0,long=0;v.forEach((x,i)=>{if(x>=top){top=x;at=i}max=Math.min(max,x/top-1);long=Math.max(long,i-at)});return {max,long,now:v.length?v.at(-1)/Math.max(...v)-1:0}}
+// Flips each trade's direction at random many times: how often would guessing have done at least this well?
+export function luck(rs,n=4000){if(rs.length<2)return null;let s=20261226,hit=0;const rnd=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296},goal=sum(rs);for(let i=0;i<n;i++){let t=0;for(const r of rs)t+=rnd()<.5?r:-r;if(t>=goal-1e-12)hit++}return hit/n}
+export function score(sim,S,R){
+ const c=sim.curve,v=[R.start,...c.map(x=>x.v)],r=v.slice(1).map((x,i)=>x/v[i]-1),active=r.length?r:[],T=sim.closed,n=r.length,m=mean(active),s=sd(active),down=Math.sqrt(mean(active.map(x=>Math.min(0,x)**2))),dd=drawdown(v),total=v.at(-1)/R.start-1,ready=n>=20&&s>0,cagr=n>=60?(1+total)**(Y/n)-1:null;
+ const skew=s?mean(active.map(x=>((x-m)/s)**3)):0,kurt=s?mean(active.map(x=>((x-m)/s)**4)):3,q=[...active].sort((a,b)=>a-b),cut=Math.max(1,Math.ceil(n*.05)),daily=s?m/s:0,psr=ready?phi(daily*Math.sqrt(n-1)/Math.sqrt(Math.max(1e-9,1-skew*daily+(kurt-1)/4*daily*daily))):null;
+ const minDays=daily>0?Math.ceil(1+(1-skew*daily+(kurt-1)/4*daily*daily)*(1.645/daily)**2):null;
+ // Against the S&P 500, on days both have a price.
+ const sp=S.SPX||{},pairs=[];let prev=null;for(let i=0;i<c.length;i++){if(sp[c[i].d]==null)continue;if(prev!=null)pairs.push([c[i].v/c[prev].v-1,sp[c[i].d]/sp[c[prev].d]-1]);prev=i}
+ const a=pairs.map(p=>p[0]),b=pairs.map(p=>p[1]),ma=mean(a),mb=mean(b),vb=sum(b.map(x=>(x-mb)**2)),cov=sum(a.map((x,i)=>(x-ma)*(b[i]-mb))),beta=pairs.length>=20&&vb?cov/vb:null,diff=pairs.map(([x,y])=>x-y),te=sd(diff);
+ const win=T.filter(t=>t.pnl>0),lose=T.filter(t=>t.pnl<=0),gw=sum(win.map(t=>t.pnl)),gl=-sum(lose.map(t=>t.pnl));let ws=0,ls=0,w=0,l=0;for(const t of T){t.pnl>0?(w++,l=0):(l++,w=0);ws=Math.max(ws,w);ls=Math.max(ls,l)}
+ const by=key=>Object.values(T.reduce((o,t)=>{const k=key(t),x=o[k]??={name:k,n:0,pnl:0,win:0};x.n++;x.pnl=two(x.pnl+t.pnl);x.win+=t.pnl>0;return o},{})).sort((x,y)=>y.pnl-x.pnl),some=T.length>0,unreal=sum(sim.open.map(p=>p.size*p.r)),turn=sum(sim.closed.map(t=>t.size*2))+sum(sim.open.map(t=>t.size));
+ return {days:n,trades:T.length,ready,enough:T.length>=30&&n>=60,
+  money:{pnl:two(sim.equity-R.start),realized:two(sum(T.map(t=>t.pnl))),unrealized:two(unreal),costs:two(sim.costs),total:pct(total),cagr:pct(cagr),bestDay:n?pct(Math.max(...active)):null,worstDay:n?pct(Math.min(...active)):null,upDays:n?pct(active.filter(x=>x>0).length/n,0):null},
+  risk:{vol:ready?pct(s*Math.sqrt(Y)):null,downside:ready?pct(down*Math.sqrt(Y)):null,maxDrawdown:n?pct(dd.max):null,drawdownNow:n?pct(dd.now):null,longestDrawdown:n?dd.long:null,var95:ready?pct(-q[cut-1]):null,es95:ready?pct(-mean(q.slice(0,cut))):null,skew:ready?two(skew):null,kurtosis:ready?two(kurt-3):null,exposure:n?pct(mean(c.map(x=>x.g)),0):null,turnover:n?two(turn/R.start):null},
+  reward:{sharpe:ready?two(daily*Math.sqrt(Y)):null,sortino:ready&&down?two(m/down*Math.sqrt(Y)):null,calmar:cagr!=null&&dd.max?two(cagr/-dd.max):null,recovery:dd.max?two(total/-dd.max):null,psr:pct(psr,0),minDays:ready?minDays:null},
+  market:{beta:two(beta),alpha:beta==null?null:pct((ma-beta*mb)*Y),corr:beta==null?null:two(cov/Math.sqrt(sum(a.map(x=>(x-ma)**2))*vb)),info:pairs.length>=20&&te?two(mean(diff)/te*Math.sqrt(Y)):null,tracking:pairs.length>=20?pct(te*Math.sqrt(Y)):null,spx:pairs.length?pct(b.reduce((x,y)=>x*(1+y),1)-1):null,days:pairs.length},
+  trade:{win:some?pct(win.length/T.length,0):null,avgWin:win.length?two(gw/win.length):null,avgLoss:lose.length?two(-gl/lose.length):null,payoff:win.length&&lose.length&&gl?two(gw/win.length/(gl/lose.length)):null,profitFactor:gl?two(gw/gl):null,expectancy:some?two(mean(T.map(t=>t.pnl))):null,avgR:some?two(mean(T.map(t=>t.R))):null,best:some?two(Math.max(...T.map(t=>t.pnl))):null,worst:some?two(Math.min(...T.map(t=>t.pnl))):null,hold:some?two(mean(T.map(t=>t.days))):null,winStreak:some?ws:null,loseStreak:some?ls:null,mfe:some?pct(mean(T.map(t=>t.best))):null,mae:some?pct(mean(T.map(t=>t.worst))):null,longs:T.filter(t=>t.dir>0).length,shorts:T.filter(t=>t.dir<0).length,luck:T.length>=5?pct(luck(T.map(t=>t.R)),0):null},
+  byMarket:by(t=>t.k),byScene:by(t=>t.scene),byExit:by(t=>t.why)};
+}

@@ -9,9 +9,9 @@ export function distance(a,b){
 }
 // Each tracked thing has one manager. Specialists are rule filters that feed it.
 export const tracks=[
- ['airspace','Airspace notices',['FAA routing']],['airports','Airport delays',['Airport disruptions']],['flights','Flights',['Flight samples']],
- ['vessels','Vessels',['Coastal AIS','Maritime press']],['chokepoints','Tanker chokepoints',['Tanker transits']],['petroleum','US petroleum',['Crude stocks','Reserve stocks','Refined products']],
- ['hazards','Storms and disasters',['Cyclones','Disaster alerts']],['policy','Government and world news',['FAA rulemaking','Transport releases','Executive statements','World news']]
+ ['airspace','Airspace notices',['FAA routing','Aviation coverage']],['airports','Airport delays',['Airport disruptions']],['flights','Flights',['Flight samples']],
+ ['vessels','Vessels',['Coastal AIS','Maritime press','Shipping coverage']],['chokepoints','Tanker chokepoints',['Tanker transits']],['petroleum','US petroleum',['Crude stocks','Reserve stocks','Refined products','Energy coverage']],
+ ['hazards','Storms and disasters',['Cyclones','Disaster alerts']],['policy','Government and world news',['FAA rulemaking','Transport releases','Executive statements','World news','Central bank']]
 ].map(([id,name,roles])=>({id,name,roles}));
 export const cleanTrack=s=>String(s||'').replace(/[^\p{L}\p{N} .-]/gu,'').replace(/\s+/g,' ').trim().slice(0,40);
 export const trackId=name=>'my-'+digest(name.toLowerCase());
@@ -21,7 +21,7 @@ const matcher=name=>{const known=geo.find(([n])=>n.toLowerCase()===name.toLowerC
 const faaSignificant=/special operations|\bclosure|\bclosed\b|evacuat|shutdown|suspen(?:ded|sion)|security/i;
 const significant=/special operations|closure|closed|evacuat|shutdown|suspend|strike|blockade|restrict|embargo|sanction|force majeure|supply disruption|hurricane|typhoon/i;
 // Several feeds from one agency are one publisher, so they cannot corroborate each other.
-const publisher=k=>({faa:'FAA',nas:'FAA',register:'FAA',transport:'US DOT',policy:'White House',hazards:'GDACS',storms:'NHC',world:'BBC',shipping:'Maritime Executive',ships:'Fintraffic',transits:'IMF'}[k]||(k?.startsWith('air')?'ADSB.lol':'EIA'));
+const publisher=k=>({faa:'FAA',nas:'FAA',register:'FAA',transport:'US DOT',policy:'White House',hazards:'GDACS',storms:'NHC',world:'BBC',shipping:'Maritime Executive',gdelt:'GDELT outlets',fed:'Federal Reserve',fedrules:'Federal Reserve',ships:'Fintraffic',transits:'IMF'}[k]||(k?.startsWith('air')?'ADSB.lol':'EIA'));
 export const geo=[['South Florida',/\b(?:K?MIA|FLL|Miami|Fort Lauderdale|South Florida)\b/i],['Houston',/\b(?:K?IAH|Houston)\b/i],['Los Angeles',/\b(?:K?LAX|Los Angeles)\b/i],['Panama',/\bPanama\b/i],['Singapore',/\bSingapore\b/i],['Suez',/\bSuez\b/i],['Hormuz',/\bHormuz\b/i],['Dubai',/\b(?:Dubai|DXB)\b/i],['Baltic',/\b(?:Helsinki|Finland|Baltic)\b/i]];
 export const places=[...geo,['Miami',geo[0][1]],['San Francisco',/\bSFO\b/],['Denver',/\bDEN\b/]];
 export function compile(state,now=Date.now()){
@@ -75,6 +75,8 @@ export function compile(state,now=Date.now()){
    }
   }
  }
+ for(const x of read('gdelt'))if(recent(x.at,now,3*24*hour))add(x.role,'world-'+digest(x.url+x.title),x.title,x.at,x.url,significant.test(x.title)?1:0,{source:'gdelt',description:'Reported by '+x.outlets+' outlets in their own words when first listed: '+x.sites.join(', ')+(x.count>x.sites.length?' and '+(x.count-x.sites.length)+' more':'')+'.'});
+ for(const key of ['fed','fedrules'])for(const x of read(key))if(recent(x.at,now,3*24*hour))add('Central bank','fed-'+digest(x.url+x.title),x.title,x.at,x.url,/FOMC statement|emergency|unscheduled|intermeeting/i.test(x.title)?2:1,{source:key});
  const geo=[['South Florida',/\b(?:K?MIA|FLL|Miami|Fort Lauderdale|South Florida)\b/i],['Houston',/\b(?:K?IAH|Houston)\b/i],['Los Angeles',/\b(?:K?LAX|Los Angeles)\b/i],['Panama',/\bPanama\b/i],['Singapore',/\bSingapore\b/i],['Suez',/\bSuez\b/i],['Hormuz',/\bHormuz\b/i],['Dubai',/\b(?:Dubai|DXB)\b/i],['Baltic',/\b(?:Helsinki|Finland|Baltic)\b/i]];
  facts.sort((a,b)=>b.priority-a.priority||b.at-a.at);
  for(const [place,pattern] of geo){

@@ -3,20 +3,21 @@
 import fs from 'node:fs';
 import {feeds} from '../meridian/feeds.mjs';
 import {eligible} from '../hosted/data.mjs';
-const agent='MeridianPersonal/1.0',news=new Set(['World news','Maritime press','Executive statements','Transport releases']);
+const agent='MeridianPersonal/1.0',news=new Set(['World news','Maritime press','Executive statements','Transport releases','Shipping coverage','Energy coverage','Aviation coverage','Central bank']);
 const bare=h=>h.replace(/^www\./,'');
 // Only sites the watcher already follows. The BBC is left out until its rules for automated reading are confirmed; its feed summary is used instead.
-const sites=new Set(['policy','transport','shipping'].map(k=>bare(new URL(feeds[k]).hostname)));
+const sites=new Set(['policy','transport','shipping','fed'].map(k=>bare(new URL(feeds[k]).hostname)));
 const asset=/\b(?:tankers?|airports?|airspace|airlines?|flights?|aircraft|planes?|ports?|straits?|canal|ships?|shipping|vessels?|seafarers?|ferry|ferries|rail|trains?|pipelines?|refiner(?:y|ies)|oil|crude|fuel|gas|LNG|power grid|travel)\b/i;
 const event=/\b(?:collid\w*|collision|strikes?|struck|attack\w*|seiz\w*|clos(?:ed|es|ure|ures)|suspend\w*|halt\w*|disrupt\w*|shut\w*|cancel\w*|delay\w*|sinks?|sank|capsiz\w*|fires?|explo\w*|block\w*|aground|divert\w*|missing|violat\w*|sanction\w*|outages?|protests?|evacuat\w*)\b/i;
 const disaster=/\b(?:storms?|floods?|flooding|(?:earth)?quakes?|cyclones?|hurricanes?|typhoons?|volcan\w*|eruption|landslides?|wildfires?|tsunami)\b/i;
 const promo=/\b(?:awards?|awarded|appoints?|joins|acquires|orders? from|secures order|financing|scholarship|MOU|verification|anniversary|grant|holidays from|moderniz\w*|contracted|signs with)\b/i;
+const readable=u=>{try{return sites.has(bare(new URL(u).hostname))}catch{return false}};
 export const interest=r=>!news.has(r.role)?0:(r.priority>=1?2:0)+(asset.test(r.title)?1:0)+(event.test(r.title)?1:0)+(disaster.test(r.title)?2:0)-(promo.test(r.title)?3:0);
 // What the lead wants read next: strong headlines from the last day that nobody has read yet.
 export function wanted(reports,items,now=Date.now(),limit=4,extra=()=>0){
  const score=r=>interest(r)+(news.has(r.role)?extra(r):0);
  const have=new Map(reports.map(r=>[r.id,r]));
- return items.map(x=>have.get(x.id)||x).filter(r=>score(r)>=2&&eligible(r,now)&&now-r.releasedAt<864e5&&(!r.article||r.article.basis==='none'&&r.article.tries<3)).sort((a,b)=>score(b)-score(a)||b.releasedAt-a.releasedAt).slice(0,limit);
+ return items.map(x=>have.get(x.id)||x).filter(r=>score(r)>=2&&(!/ coverage$/.test(r.role)||readable(r.url))&&eligible(r,now)&&now-r.releasedAt<864e5&&(!r.article||r.article.basis==='none'&&r.article.tries<3)).sort((a,b)=>score(b)-score(a)||b.releasedAt-a.releasedAt).slice(0,limit);
 }
 // robots.txt, longest matching rule wins. Unclear answers count as no.
 export function allowed(robots,path){
