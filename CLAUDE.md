@@ -28,7 +28,9 @@ Node 24, no packages or keys needed. Run `node meridian/start.mjs` and open http
 
 ## Cloud watcher (no computer needed)
 
-.github/workflows/meridian.yml runs cloud/collect.mjs (direct feed checks, queues each new or changed release once) then cloud/review.mjs (one manager call per release, then the lead for important ones, combined with other managers' reports from the last 24 hours). Output is the `data` branch, which is overwritten every run; its README.md is the readable report. Keys are repository secrets ANTHROPIC_API_KEY or OPENAI_API_KEY. Repository variables: MERIDIAN_AI (claude or gpt), MERIDIAN_MAX_CALLS (500 per UTC day). Timed runs need the workflow on main.
+The public watcher in .github/workflows/meridian.yml uses no API secrets. It checks 15 feeds, queues changes and runs cloud/review.mjs. cloud/free.mjs extracts source text and sends high-priority choices to a CPU-only Qwen2.5-0.5B-Instruct Q4_K_M model. The model ranks quotes for managers and lead. It cannot invent new sentences. End-time questions are templates. No cross-source claim without an explicit reference. The earlier generative reviewRelease function is available for tests but is never selected by the scheduled watcher.
+
+Run node --test meridian/test.mjs cloud/test.mjs. On Linux x64 use the workflow's pinned CPU dependency install and checksum-verified download to exercise inference. Without MERIDIAN_GGUF, or if installation, ranking or the daily selection budget fails, reports use source excerpts. usage.json counts local selections, not API fees. No model weights are committed. Keep the repository public and use standard hosted runners. Check Actions for actual scheduled runs. The public app reads current.json and reports.json from data. See hosted/README.md.
 
 ## Next
 

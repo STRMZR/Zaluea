@@ -44,3 +44,15 @@ test('only queued releases show as waiting, never the unreviewed baseline',()=>{
  const items=['base','pending'].map(id=>({id,releasedAt:now,title:id}));
  assert.deepEqual(snapshot({at:now,items,waiting:['pending']},[],now).releases.map(x=>x.id),['pending']);
 });
+
+import {freeReview} from './free.mjs';
+test('free reviewer restricts selection to evidence and skips models on routine items',async()=>{
+ const q={id:'q',track:'airspace',title:'Route change',remarks:'SEE DYNAMIC LIST FOR UPDATES. MIAMI ARRIVALS. IMPLEMENTED DUE TO SPECIAL OPERATIONS.',releasedAt:now,priority:3};
+ const roles=[],cpu={async select(role){roles.push(role);return 0}};
+ const r=await freeReview(q,[],cpu);
+ assert.deepEqual(roles,['manager','lead']);assert.equal(r.by,'qwen');assert.equal(r.report,'MIAMI ARRIVALS. IMPLEMENTED DUE TO SPECIAL OPERATIONS.');
+ assert.ok(!r.brief.includes('Cuba'));
+ const routine=await freeReview({...q,priority:0},[],cpu);assert.equal(roles.length,2);assert.equal(routine.by,'rules');
+ const broken=await freeReview(q,[],{select:async()=>99});assert.equal(broken.by,'rules');assert.equal(broken.report,r.report);
+ const capped=await freeReview(q,[],cpu,()=>{throw Error('cap')});assert.equal(capped.by,'rules');assert.equal(roles.length,2);
+});

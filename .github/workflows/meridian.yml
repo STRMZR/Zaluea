@@ -20,14 +20,22 @@ jobs:
           mkdir -p "$RUNNER_TEMP/data"
           if git fetch -q --depth 1 origin data; then git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/data"; fi
           node cloud/collect.mjs "$RUNNER_TEMP/data"
-      - name: Managers review, lead reports
+      - name: Prepare free CPU ranking for important releases
+        timeout-minutes: 3
+        continue-on-error: true
+        run: |
+          node -e 'process.exit(require(process.argv[1]).some(q=>q.priority>=2)?0:1)' "$RUNNER_TEMP/data/queue.json" || exit 0
+          npm ci --prefix cloud/cpu --ignore-scripts --omit=optional --no-audit --no-fund
+          curl -fsSL --retry 1 --max-time 90 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf' -o "$RUNNER_TEMP/model.gguf"
+          echo "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db  $RUNNER_TEMP/model.gguf" | sha256sum -c -
+          echo "MERIDIAN_GGUF=$RUNNER_TEMP/model.gguf" >> "$GITHUB_ENV"
+      - name: Review without paid providers
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          MERIDIAN_AI: ${{ vars.MERIDIAN_AI }}
-          MERIDIAN_MAX_CALLS: ${{ vars.MERIDIAN_MAX_CALLS }}
-          MERIDIAN_CLAUDE: api
-        run: node cloud/review.mjs "$RUNNER_TEMP/data"
+          MERIDIAN_MAX_CALLS: '500'
+        run: |
+          if ! timeout 260s node cloud/review.mjs "$RUNNER_TEMP/data"; then
+            MERIDIAN_GGUF='' node cloud/review.mjs "$RUNNER_TEMP/data"
+          fi
       - name: Save to the data branch
         env: {TOKEN: '${{ github.token }}'}
         run: |
