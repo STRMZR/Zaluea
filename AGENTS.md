@@ -51,7 +51,8 @@ Make it automatic and independent of Claude's hosting:
 ## Verified and not verified
 
 - Verified live: all 15 sources from GitHub, and 12 releases reviewed by real Claude in the artifact on 2026-12-26.
-- Tested with stand-ins only: GPT, Ollama, cloud/review.mjs with a real key, and cloud/review.mjs has no agent-to-agent questions yet, which the page does have. The lead's second try and the page animation were also tested with stand-ins only.
+- Tested with stand-ins only: GPT, Ollama, the page animation and the lead's second try. cloud/review.mjs has never run with a real key.
+- Missing: cloud/review.mjs does not let agents question each other yet. The page does (`ask` and `answer` in hosted/index.html).
 - FAA cancellation wording is assumed. No real cancellation has been seen yet.
 
 Run `node --test meridian/test.mjs cloud/test.mjs` with Node 24 before pushing. A push to `hosted-phone-app` that touches cloud/, meridian/ or the workflow starts a real watcher run.
