@@ -27,10 +27,11 @@ button,input,select{font:inherit;color:inherit;background:var(--card);border:1px
 .fly{position:absolute;left:0;top:0;width:168px;background:var(--go);color:#03130b;border-radius:10px;padding:7px 10px;font-size:13px;line-height:1.25;z-index:4;pointer-events:none}.fly.hot{background:var(--hot)}
 .pinmark{fill:#fff;stroke:var(--sea);stroke-width:1;fill-rule:evenodd;pointer-events:none}#lead button{min-height:44px;display:block;margin-top:8px;color:var(--go)}#more h2{font-size:14px;color:var(--go);margin:14px 0 6px}
 #pins{display:flex;gap:8px;overflow-x:auto;padding:12px 14px 0;flex:none}#pins:empty{display:none}#pins button{flex:none;width:210px;text-align:left;padding:6px 12px;line-height:1.3}#pins b,#pins span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pins b{font-size:14px;font-weight:600}#pins span{font-size:13px;color:var(--dim)}#pins [aria-pressed=true]{border-color:var(--go)}#pins [aria-pressed=true] span{color:var(--go)}
+#pop header{align-items:center}#by{flex:1}#close{width:44px;height:44px;padding:0;margin:-10px -12px -8px 0;border:0;background:none;font-size:18px}
 </style></head><body>
 <svg id="map" role="img" aria-label="World map of current reports"></svg>
 <div id="top"><h1>MERIDIAN</h1><span id="state" role="status">Connecting</span><button id="go" disabled>Go live</button><nav id="tabs" aria-label="Pages"><button id="tmap" aria-current="page">Map</button><button id="tflow">Agents</button></nav></div>
-<article id="pop" aria-live="polite"><header><span id="by"></span><span id="when"></span></header><h2 id="head"></h2><p id="text"></p><p id="lead"></p><div id="foot"><span id="src" class="dim"></span><button id="prev" aria-label="Previous report">‹</button><button id="next" aria-label="Next report">›</button></div></article>
+<article id="pop" aria-live="polite"><header><span id="by"></span><span id="when"></span><button id="close" aria-label="Close report">✕</button></header><h2 id="head"></h2><p id="text"></p><p id="lead"></p><div id="foot"><span id="src" class="dim"></span><button id="prev" aria-label="Previous report">‹</button><button id="next" aria-label="Next report">›</button></div></article>
 <section id="flow" aria-label="Agents"><div id="tree"><svg id="wires" aria-hidden="true"></svg><div id="boss"><header><b>Lead agent</b><span id="got"></span></header><p id="says"></p></div><div id="crew"></div></div><div id="pins" role="group" aria-label="Pinned by the lead"></div><div id="logbar"><h2 id="logname">Everything collected</h2><button id="replay">Replay sends</button></div><div id="log"></div></section>
 <section id="sheet"><button id="bar" aria-expanded="false"><b id="barhead">Lead</b><p id="brief">Waiting for the first reports.</p></button>
 <div id="more"><p id="note" role="alert"></p><div id="list"></div>
@@ -61,11 +62,11 @@ function draw(){dots.replaceChildren();lines.replaceChildren();const all=shown()
  for(const r of releases.filter(r=>r.lat!=null&&!done.has(r.id)&&current(r))){const [x,y]=xy(r.lat,r.lon);s('circle',{class:'dot wait',cx:x,cy:y,'data-r':4},dots)}
  for(const r of [...all].reverse()){if(r.lat==null)continue;const [x,y]=xy(r.lat,r.lon),h=r.level==='important'?' hot':'';if(cur?.id===r.id){const n=s('circle',{class:'ring'+h,cx:x,cy:y,'data-r':11},dots);if(!still)n.animate([{opacity:1},{opacity:.15},{opacity:1}],{duration:1800,iterations:Infinity})}s('circle',{class:'dot'+h+(old(r)?' old':''),cx:x,cy:y,'data-r':old(r)?3.5:5},dots);if(r.pin)s('path',{class:'pinmark','data-pin':x+' '+y,d:'M0 0C-3 -7 -8 -10 -8 -16A8 8 0 1 1 8 -16C8 -10 3 -7 0 0ZM3 -16A3 3 0 1 0 -3 -16A3 3 0 1 0 3 -16Z'},dots);const hit=s('circle',{cx:x,cy:y,'data-r':18,fill:'transparent',style:'cursor:pointer'},dots);hit.addEventListener('click',()=>{touch=Date.now();open(r)})}view(V.x,V.y,V.w)}
 // Popup
-function place(){const p=$('#pop'),r=writing||cur;if(!r)return p.classList.remove('show');p.classList.add('show');const w=p.offsetWidth,h=p.offsetHeight,low=H()-$('#sheet').offsetHeight-10;let x=W()/2,y=H()*.6;if(r.lat!=null){const [a,b]=xy(r.lat,r.lon);x=(a-V.x)/V.w*W();y=(b-V.y)/V.w*W()}
+function place(){const p=$('#pop'),r=writing||cur;if(!r||closed)return p.classList.remove('show');p.classList.add('show');const w=p.offsetWidth,h=p.offsetHeight,low=H()-$('#sheet').offsetHeight-10;let x=W()/2,y=H()*.6;if(r.lat!=null){const [a,b]=xy(r.lat,r.lon);x=(a-V.x)/V.w*W();y=(b-V.y)/V.w*W()}
  const under=y-h-18<116,left=Math.max(12,Math.min(W()-w-12,x-w/2)),t=Math.max(116,Math.min(low-h,under?y+18:y-h-18));p.style.left=left+'px';p.style.top=t+'px';p.classList.toggle('under',under);p.style.setProperty('--tip',Math.max(18,Math.min(w-18,x-left))+'px')}
 function fill(r,typing){$('#pop').classList.toggle('hot',r.level==='important');$('#by').textContent=(r.pin?'Pinned · ':'')+(r.desk||'')+' manager';$('#when').textContent=typing?'Reading now':clock(r.at);$('#head').textContent=r.title;$('#text').textContent=r.text||'';$('#text').classList.toggle('typing',!!typing);const t=ties.filter(t=>t.a===r.id||t.b===r.id).map(t=>t.why);if(r.pin&&!typing)$('#lead').replaceChildren('Lead: '+r.pin.why+' ',el('button',{textContent:r.pin.links.length?'See '+r.pin.links.length+' related':'See pin',onclick:()=>{pinPick=r.id;pick='';show('flow')}}));else $('#lead').textContent=typing||!r.review&&!t.length?'':'Lead: '+(r.review||t[0]);$('#src').replaceChildren(...(web(r.url)?[el('a',{href:r.url,target:'_blank',rel:'noopener noreferrer',textContent:host(r.url)})]:[]),' · posted '+clock(r.posted));$('#prev').disabled=$('#next').disabled=shown().length<2}
-function open(r,move=true){cur=r;if(writing)writing=null;fill(r);if(move&&r.lat!=null){const [x,y]=xy(r.lat,r.lon);const h=$('#pop').offsetHeight,room=H()-$('#sheet').offsetHeight-10,q=H()*.6;flyTo(x,y,r.kind==='release'?150:230,q>h+136&&q<room?.6:Math.max(150,room-h-30)/H())}draw()}
-const step=d=>{const a=shown();if(!a.length)return;const i=a.findIndex(r=>r.id===cur?.id);touch=Date.now();since=Date.now();open(a[(i+d+a.length)%a.length])};$('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);
+function open(r,move=true){closed=false;cur=r;if(writing)writing=null;fill(r);if(move&&r.lat!=null){const [x,y]=xy(r.lat,r.lon);const h=$('#pop').offsetHeight,room=H()-$('#sheet').offsetHeight-10,q=H()*.6;flyTo(x,y,r.kind==='release'?150:230,q>h+136&&q<room?.6:Math.max(150,room-h-30)/H())}draw()}
+const step=d=>{const a=shown();if(!a.length)return;const i=a.findIndex(r=>r.id===cur?.id);touch=Date.now();since=Date.now();open(a[(i+d+a.length)%a.length])};const shut=()=>{closed=true;cur=null;touch=Date.now();$('#pop').classList.remove('show');draw()};$('#close').onclick=shut;addEventListener('keydown',e=>{if(e.key==='Escape'&&!inFlow()&&cur)shut()});$('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);
 // Pan and pinch
 const P=new Map();svg.onpointerdown=e=>{P.set(e.pointerId,[e.clientX,e.clientY])};addEventListener('pointermove',e=>{const o=P.get(e.pointerId);if(!o)return;const k=V.w/W(),q=[...P].find(([i])=>i!==e.pointerId)?.[1];
  if(q){const d0=Math.hypot(o[0]-q[0],o[1]-q[1])||1,d1=Math.hypot(e.clientX-q[0],e.clientY-q[1])||1,z=V.w*d0/d1,mx=(e.clientX+q[0])/2,my=(e.clientY+q[1])/2;view(V.x+mx*k-mx*z/W(),V.y+my*k-my*z/W(),z)}else if(Math.hypot(e.clientX-o[0],e.clientY-o[1])>3)view(V.x-(e.clientX-o[0])*k,V.y-(e.clientY-o[1])*k,V.w);else return;touch=Date.now();cancelAnimationFrame(fly);P.set(e.pointerId,[e.clientX,e.clientY])});for(const n of ['pointerup','pointercancel'])addEventListener(n,e=>P.delete(e.pointerId));
@@ -78,7 +79,7 @@ const stop=new Set('the and for are any what with from that this does did has ha
 const near=(a,b)=>{const x=words(a),y=words(b);if(!x.size||!y.size)return a===b;let n=0;for(const w of x)if(y.has(w))n++;return n/Math.max(x.size,y.size)>=.6},same=(a,b)=>!!a.url&&a.url===b.url&&a.kind==='web'||(a.kind==='release'&&b.kind==='release'?a.title===b.title:near(a.title,b.title))&&(!a.place||!b.place||alike(a.place,b.place));
 const blank=a=>/^(No answer found|Could not answer|The reports so far do not answer|That manager is no longer)/.test(a||'');
 const topic=(a,b)=>{const x=words(a),y=words(b);if(!x.size||!y.size)return false;let n=0;for(const w of x)if(y.has(w))n++;return n>=2||n/Math.min(x.size,y.size)>=.34};
-let pinPick='',pins=[],pick='',busyId='',nowTitle='',nowText='',stat={},sendQ=[],sending=false,landed=null;const inFlow=()=>document.body.classList.contains('flow');
+let closed=false,pinPick='',pins=[],pick='',busyId='',nowTitle='',nowText='',stat={},sendQ=[],sending=false,landed=null;const inFlow=()=>document.body.classList.contains('flow');
 function wires(){const box=$('#tree').getBoundingClientRect(),b=$('#boss').getBoundingClientRect();if(!box.width)return;const v=$('#wires');v.setAttribute('viewBox',`0 0 ${box.width} ${box.height}`);v.replaceChildren();crew().forEach((t,i)=>{const n=document.querySelector(`#crew [data-id="${CSS.escape(t.id)}"] i`)?.getBoundingClientRect();if(!n)return;const x=n.left+n.width/2-box.left,y=n.top-box.top,k=crew().length,bx=b.left-box.left+b.width*(i+1)/(k+1),by=b.bottom-box.top;s('path',{d:`M${x} ${y}C${x} ${y-(y-by)*.55} ${bx} ${by+(y-by)*.45} ${bx} ${by}`,'data-w':t.id,class:t.id===busyId?'on':''},v)})}
 function flow(){
  if(!inFlow())return;const list=shown(),sentN=list.length-sendQ.length,wait=releases.filter(r=>!done.has(r.id)&&current(r)&&r.id!==writing?.id);
@@ -142,7 +143,7 @@ function render(){
  expiry=Math.min(Infinity,...releases.map(r=>Math.min(r.ends||Infinity,r.posted+(r.track==='airspace'&&!r.ends?432e5:FRESH))),...reports.map(r=>r.pin?r.pin.until:Math.min(r.ends||Infinity,r.posted+(r.track==='airspace'&&!r.ends?432e5:r.level==='important'?FRESH:864e5))));
  const all=shown(),fresh=all.filter(r=>prev.get(r.id)!==r.at);
  const keep=all.find(r=>r.id===cur?.id);
- if(!keep||fresh.length&&Date.now()-touch>20000&&!inFlow()&&!$('#sheet').classList.contains('open')){
+ if(closed)cur=null;else if(!keep||fresh.length&&Date.now()-touch>20000&&!inFlow()&&!$('#sheet').classList.contains('open')){
   cur=null;if(all.length){open(fresh[0]||all[0]);since=Date.now()}
  }else{cur=keep;fill(cur)}
  sheet();draw();flow();
@@ -168,7 +169,7 @@ async function tick(){
   }catch{error=true;say('Could not refresh. Retrying automatically.')}
   finally{working=false;next=Date.now()+Number($('#pace').value)*1000}
  }
- if(live&&!inFlow()&&!$('#sheet').classList.contains('open')&&Date.now()-touch>20000&&Date.now()-since>9000&&shown().length>1){
+ if(live&&!closed&&!inFlow()&&!$('#sheet').classList.contains('open')&&Date.now()-touch>20000&&Date.now()-since>9000&&shown().length>1){
   const a=shown(),i=a.findIndex(r=>r.id===cur?.id);since=Date.now();open(a[(i+1)%a.length])
  }
  status()
