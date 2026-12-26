@@ -1,5 +1,5 @@
 // Paper trading: a pretend-money account, why it did or did not trade, and how it is doing. AGPL-3.0-only.
-import {safeURL} from './data.mjs?v=5';
+import {safeURL} from './data.mjs?v=6';
 const el=(t,p={},...k)=>{const n=document.createElement(t);Object.assign(n,p);n.append(...k.filter(x=>x!=null&&x!==false));return n},NS='http://www.w3.org/2000/svg',sv=(t,a,...k)=>{const n=document.createElementNS(NS,t);for(const x in a)n.setAttribute(x,a[x]);n.append(...k);return n};
 const usd=(x,sign)=>x==null?'':(x<0?'−':sign&&x>0?'+':'')+'$'+Math.abs(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),pct=(x,sign=true)=>x==null?'':(x<0?'−':sign&&x>0?'+':'')+Math.abs(x)+'%',tone=x=>x>0?'up':x<0?'dn':'',date=d=>new Date(d.length===10?d+'T12:00Z':d).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'}),when=t=>new Date(t).toLocaleString('en-US',{timeZone:'America/Los_Angeles',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}),price=(v,u)=>u==='index'?v.toFixed(2):'$'+v.toFixed(2)+u.slice(1);
 const link=(u,t)=>safeURL(u)?el('a',{href:safeURL(u),target:'_blank',rel:'noopener noreferrer',textContent:t}):null;

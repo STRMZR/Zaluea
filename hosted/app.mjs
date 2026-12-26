@@ -1,6 +1,6 @@
 // Meridian phone app. Reads what the public watcher publishes. AGPL-3.0-only.
-import {snapshot,safeURL} from './data.mjs?v=5';
-import {paper} from './paper.mjs?v=5';
+import {snapshot,safeURL} from './data.mjs?v=6';
+import {paper} from './paper.mjs?v=6';
 const $=q=>document.querySelector(q),still=matchMedia('(prefers-reduced-motion:reduce)').matches,FRESH=72*36e5,day=864e5;
 const topics=[['air','Airspace'],['ships','Shipping'],['oil','Energy'],['storms','Disasters'],['policy','Government']].map(([id,name])=>({id,name}));
 const desk={airspace:'Airspace',airports:'Airports',flights:'Flights',vessels:'Shipping',chokepoints:'Tankers',petroleum:'Energy',hazards:'Disasters',policy:'Government'},team={airspace:'air',airports:'air',flights:'air',vessels:'ships',chokepoints:'ships',petroleum:'oil',hazards:'storms',policy:'policy'};
@@ -97,6 +97,11 @@ function show(v){if(!['map','brief','agents','trade'].includes(v))v='map';docume
 for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>{if(b.dataset.to==='brief'){story='';if(view()==='brief')$('#vbrief').scrollTop=0}show(b.dataset.to)};$('#strip').onclick=()=>{story='';show('brief')};$('#gear').onclick=()=>$('#settings').showModal();$('#settings').onclick=e=>{if(e.target===e.currentTarget)e.currentTarget.close()};
 addEventListener('resize',()=>{look(V.x,V.y,V.w);agents()});
 try{$('#pace').value=localStorage.getItem('pace2')||'60'}catch{}$('#pace').onchange=()=>{try{localStorage.setItem('pace2',$('#pace').value)}catch{}next=Math.min(next,Date.now()+$('#pace').value*1000)};
+// Color schemes. "Match device" follows the phone's own light or dark setting.
+const light=matchMedia('(prefers-color-scheme:light)'),schemes=[['auto','Match device'],['day','Day'],['dusk','Dusk'],['night','Night'],['slate','Slate'],['paper','Paper chart']];let scheme='dusk';try{const x=localStorage.getItem('scheme');if(schemes.some(([id])=>id===x))scheme=x}catch{}
+const paint=()=>{document.documentElement.dataset.theme=scheme==='auto'?(light.matches?'day':'dusk'):scheme;$('meta[name=theme-color]').content=getComputedStyle(document.documentElement).getPropertyValue('--panel').trim()};light.addEventListener('change',paint);
+const tile=(theme,clip)=>{const n=s('g',{'data-theme':theme,...(clip?{'clip-path':'polygon(100% 0,100% 100%,0 100%)'}:{})});s('path',{class:'w',d:'M0 0H96V56H0z'},n);s('path',{class:'l',d:'M-2 8L20 4 34 14 30 28 40 36 26 46 8 42-2 48zM70-2L98-2V30L82 26 74 12z'},n);s('path',{class:'lz',d:'M56 14L62 20 56 26 50 20z'},n);s('circle',{class:'dot',cx:22,cy:24,r:4},n);s('path',{class:'b',d:'M44 36H98V58H44z'},n);s('path',{class:'t',d:'M50 42H84V44.5H50zM50 48H72V50H50z'},n);return n};
+$('#schemes').append(...schemes.map(([id,name])=>{const v=s('svg',{viewBox:'0 0 96 56',preserveAspectRatio:'xMidYMid slice','aria-hidden':'true'}),i=el('input',{type:'radio',name:'scheme',value:id,checked:id===scheme,onchange:()=>{scheme=id;paint();try{localStorage.setItem('scheme',id)}catch{}}});if(id==='auto')v.append(tile('day'),tile('dusk',true));else v.append(tile(id));return el('label',{},i,v,el('span',{textContent:name}))}));paint();
 const base='https://raw.githubusercontent.com/STRMZR/Zaluea/data/';
 async function read(file){try{const r=await fetch(base+file+'.json?t='+Math.floor(Date.now()/3e4),{cache:'no-store',signal:AbortSignal.timeout(12000)});if(r.ok)return await r.json()}catch{}
  const r=await fetch('https://api.github.com/repos/STRMZR/Zaluea/contents/'+file+'.json?ref=data',{headers:{Accept:'application/vnd.github.raw+json'},signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
