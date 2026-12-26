@@ -69,6 +69,9 @@ async function main(dir){
  }
  queue=queue.filter(q=>Date.now()-q.seenAt<3*864e5);
  const save=(f,v)=>fs.writeFileSync(dir+'/'+f,typeof v==='string'?v:JSON.stringify(v));
+ current.waiting=queue.map(q=>q.id);
+ current.reviewEnabled=!!ai;
+ save('current.json',current);
  save('queue.json',queue);save('reports.json',reports.slice(0,400));save('usage.json',usage);save('README.md',page(reports,load('health.json',{at:Date.now()}),note,queue.length));
  console.log(note||'Reviewed. '+queue.length+' waiting, '+usage.calls+' AI calls today.');
 }

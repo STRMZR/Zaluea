@@ -1,14 +1,7 @@
-# Meridian hosted phone app
+# Meridian phone app
 
-Source of the Claude artifact version. `index.html` plus `world.js` (map outlines from World Monitor, AGPL-3.0). No build step, no keys. It runs without a computer.
+The public site needs only index.html, data.mjs and world.js. Serve over HTTP with no build. GitHub Pages should publish the root of gh-pages. For a new deployment, publish the hosted directory tree to that branch after testing. The separate Claude artifact is unchanged.
 
-- Opened as a Claude artifact it needs two capabilities: `{"db": {}, "sample": {"webSearch": true}}`. Opened anywhere else the page shows, but reviews cannot run.
-- Full-screen map. Each release in `releases/current` is reviewed by its manager and the report pops up at its place as it is written. The lead then writes a brief and draws lines between reports worth reading together.
-- The Agents page shows every manager, what each has collected, and each finished report moving up its line into the lead's inbox. The lead reads the inbox after every fifth report or when the queue empties.
-- With no releases waiting, managers search the web by topic. Pages posted more than 3 days ago, undated pages, links the search did not return and addresses from an older month are dropped in code.
-- It runs on the viewer's Claude plan while on screen, and pauses after an hour.
-- The page cannot read GitHub, so `releases/current` has to be written to the artifact's database. The watcher's `current.json` on the `data` branch is the source.
-- Facts come from web search, not the feeds in `meridian/`. Check the date on each one.
-- Briefs and custom tracks are stored in the artifact's database, not in this repository.
+The browser reads current.json and reports.json on the data branch. Refresh speed and Pause affect this browser only. Track filters matching reports locally on this device. It does not add arbitrary searches to the public watcher. Reports, questions and replies come from cloud/review.mjs. Unreviewed queued items appear as waiting. A provider key belongs only in GitHub Actions secrets.
 
-Changing this file does not change the live artifact. Publish it again to update it.
+Run node --test meridian/test.mjs cloud/test.mjs from the repository root. Map outlines based on World Monitor © Elie Habib, AGPL-3.0.

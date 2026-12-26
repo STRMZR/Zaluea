@@ -40,3 +40,7 @@ test('cloud follow-ups are answered by the requested role with guarded text',asy
  const calls=[];const ai={id:'test',ask:async(s,i,schema,tier)=>{calls.push(tier);return schema.properties.answer?{answer:'Miami arrivals.'}:schema.properties.report?{report:'Miami arrivals.',question:'Miami arrivals?'}:{brief:'Miami arrivals.',related:[],question:'Check Miami?'}}};
  const r=await reviewRelease(q,[],ai,()=>{});assert.equal(r.talk.length,2);assert.deepEqual(calls,['manager','lead','lead','manager']);
 });
+test('only queued releases show as waiting, never the unreviewed baseline',()=>{
+ const items=['base','pending'].map(id=>({id,releasedAt:now,title:id}));
+ assert.deepEqual(snapshot({at:now,items,waiting:['pending']},[],now).releases.map(x=>x.id),['pending']);
+});
