@@ -60,5 +60,5 @@ export function lead(reports,pins=[]){
  const held=top.filter(r=>r.delay>=60).sort((a,b)=>b.delay-a.delay),others=top.filter(r=>!(r.delay>=60)).filter(r=>!pins.includes(r)).sort((a,b)=>b.releasedAt-a.releasedAt),routes=others.filter(r=>/^Required route: /.test(r.headline)),rest=others.filter(r=>!routes.includes(r)).slice(0,3);
  const special=routes.filter(r=>/special operations/i.test(r.remarks||'')).length;
  const text=[pins.length?'Pinned: '+pins.slice(0,2).map(p=>p.title).join('. ')+(pins.length>2?'. And '+(pins.length-2)+' more':'')+'.':'',held.length?(held.length===1?'One airport has':held.length+' airports have')+' average delays of an hour or more: '+held.slice(0,4).map(r=>(r.place||r.title)+' ('+r.delay+' minutes)').join(', ')+(held.length>4?' and '+(held.length-4)+' more':'')+'.':'',rest.length?rest.map(r=>r.headline).join('. ')+'.':'',routes.length?routes.length+(routes.length===1?' high-priority required flight route is':' high-priority required flight routes are')+' in force.'+(special?' '+(special===routes.length?'All':special)+' cite special operations, with no further explanation.':''):''].filter(Boolean).join(' ');
- return {text,at:Math.max(...top.map(r=>r.at),...pins.map(p=>p.pin.at))};
+ return {text,held,rest,routes:routes.length,special,at:Math.max(...top.map(r=>r.at),...pins.map(p=>p.pin.at))};
 }
