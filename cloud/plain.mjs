@@ -61,7 +61,7 @@ export function present(reports,items){
   if(a?.basis==='full'){
    talk.push({from:'lead',to:r.track,q:'I want “'+r.title.slice(0,110)+'” read in full. What stands out?',a:'“'+a.quote+'”',at:a.at,done:a.at+1},{from:'lead',to:r.track,q:'I read it too. Does it say '+a.ask+'?',a:a.reply?'Yes: “'+a.reply+'”':a.open?'It touches on that. Open the source for the wording.':'I found nothing on that in the article.',at:a.at+2,done:a.at+3});
    review='Read in full by the manager and the lead.'+(a.reply?' On '+a.ask+': “'+a.reply+'”':'')+' This is one publisher\'s account.';
-  }else if(a?.basis==='summary')talk.push({from:'lead',to:r.track,q:'What do we have on “'+r.title.slice(0,110)+'”?',a:'Only the publisher\'s summary. I do not open full articles on this site.',at:a.at,done:a.at+1});
+  }
   return {...r,review,headline:p.headline.slice(0,140),text:p.text.slice(0,900),...(p.where?{place:p.where}:{}),delay:p.delay,level:urgent(r,p)?'important':'routine',links,talk:talk.map(m=>({url:r.url,...m,ref:r.id,at:m.at||r.at,done:m.done||r.at+1}))};
  });
 }
