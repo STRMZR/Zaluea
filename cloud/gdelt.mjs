@@ -47,11 +47,11 @@ export function stories(pool,old=[],covered=[],now=Date.now(),perDay=14,perRun=3
 }
 // Asks for the index only when a new file should exist, then downloads only files not read yet.
 export async function gdelt(s,download,covered,now=Date.now()){
- const index=(await download(base+'lastupdate.txt')).toString('utf8'),last=index.match(/\/(\d{14})\.gkg\.csv\.zip/)?.[1];if(!last)throw Error('GDELT index unavailable');
+ const grab=async u=>{try{return await download(u)}catch(e){throw Error((e.cause?.code||e.message)+' for '+u.split('/').at(-1))}},index=(await grab(base+'lastupdate.txt')).toString('utf8'),last=index.match(/\/(\d{14})\.gkg\.csv\.zip/)?.[1];if(!last)throw Error('GDELT index unavailable');
  const have=s.stamp?stampTime(s.stamp):stampTime(last)-15*min,todo=[];
  for(let t=stampTime(last);t>have&&todo.length<4;t-=15*min)todo.unshift(t);
  let pool=(s.pool||[]).filter(r=>now-r.at<12*60*min),read=0,failed=0;
- for(const t of todo)try{const f=readFile(await download(base+timeStamp(t)+'.gkg.csv.zip'),t);pool.push(...f.rows);read+=f.total}catch(e){failed++;if(todo.length===1)throw e}
+ for(const t of todo)try{const f=readFile(await grab(base+timeStamp(t)+'.gkg.csv.zip'),t);pool.push(...f.rows);read+=f.total}catch(e){failed++;if(todo.length===1)throw e}
  if(todo.length&&failed===todo.length)throw Error('GDELT files unavailable');
  s.stamp=last;s.pool=pool.slice(-1500);s.read=read||s.read;
  return stories(s.pool,s.value||[],covered,now);

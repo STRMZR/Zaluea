@@ -50,7 +50,8 @@ export function study(k,S,ctx={}){
   const weight=(seen?Math.min(1,Math.abs(c)+.2):.25)*(seen&&seen!==usual?.5:1);
   rows.push({k:d,name:label(d),why,move:+(100*(Math.exp(move(S[d],5))-1)).toFixed(1),corr:+c.toFixed(2),beta:m&&+m.beta.toFixed(2),t:m&&+m.t.toFixed(1),usual,seen,pull:+clamp(sign*z/1.5).toFixed(2),weight:+weight.toFixed(2)});
  }
- const W=sum(rows.map(r=>r.weight)),related=W?sum(rows.map(r=>r.pull*r.weight))/W:0,z20=zmove(me,20),trend=clamp((z20??0)/1.5),facts=[];
+ // If these markets barely explain this one's daily moves, their opinion is scaled down with them.
+ const W=sum(rows.map(r=>r.weight)),trust=Math.min(1,(f?.r2??0)/.15),related=W?trust*sum(rows.map(r=>r.pull*r.weight))/W:0,z20=zmove(me,20),trend=clamp((z20??0)/1.5),facts=[];
  for(const [code,sg] of Object.entries(b.stocks||{})){const x=ctx.stocks?.[code];if(x?.surprise!=null)facts.push({name:x.name+' stocks',value:(x.delta>0?'+':'')+(x.delta/1000).toFixed(1)+'M barrels this week, usual '+(x.usual>0?'+':'')+(x.usual/1000).toFixed(1)+'M',pull:+clamp(sg*x.surprise/2).toFixed(2)})}
  if(b.passages&&ctx.passages!=null)facts.push({name:'Tankers through key passages',value:(ctx.change>0?'+':'')+ctx.change+'% against the week before',pull:+clamp(-b.passages*ctx.passages).toFixed(2)});
  const supply=facts.length?mean(facts.map(x=>x.pull)):null,got=move(me,5),implied=f?sum(Object.entries(f.by).map(([d,m])=>m.beta*(move(S[d],5)??0))):null;
@@ -79,7 +80,7 @@ export function shock(r){
 // News, related markets, trend and supply each get a say. News alone is never enough.
 export function judge(k,impact,v){
  const dir=Math.sign(impact),parts=[['News',impact,.4],['Related markets',v.related,.25],['Trend',v.trend,.15],...(v.supply==null?[]:[['Supply data',v.supply,.2]])],W=sum(parts.map(p=>p[2]));
- const ran=v.z3==null?0:Math.max(0,dir*v.z3-1.5),total=clamp(sum(parts.map(p=>p[1]*p[2]))/W-dir*Math.min(.3,ran*.2)),others=parts.slice(1),agree=others.filter(p=>dir*p[1]>=.1).length,against=others.filter(p=>dir*p[1]<=-.5);
+ const ran=v.z3==null?0:Math.max(0,dir*v.z3-1.5),total=clamp(sum(parts.map(p=>p[1]*p[2]))/W-dir*Math.min(.3,ran*.2)),others=parts.slice(1),agree=others.filter(p=>dir*p[1]>=.15).length,against=others.filter(p=>dir*p[1]<=-.5);
  let no='';
  if(Math.abs(impact)<.4)no='The news is too weak or unclear for this market.';
  else if(ran>0)no='The price already moved unusually far in that direction.';

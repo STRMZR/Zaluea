@@ -23,7 +23,7 @@ export function daily(html){
   if(i>1)product=c[i-2];const area=c[i-1],k=/crude/i.test(product)?/^WTI/i.test(area)?'WTI':/^Brent/i.test(area)?'BRENT':'':/heating/i.test(product)&&/NY|New York/i.test(area)?'HEATING':/diesel/i.test(product)&&/Gulf/i.test(area)?'DIESEL':/propane/i.test(product)&&/Belvieu/i.test(area)?'PROPANE':'';
   if(k)out[k]={d,v:num(c[i])};
  }
- if(!out.WTI&&!out.BRENT)throw Error('EIA daily prices unreadable');
+ if(!out.WTI&&!out.BRENT)throw Object.assign(Error('EIA daily prices unreadable'),{sample:part.slice(0,5000)});
  const f=html.search(/Financial Indicators/i),row=f>=0&&[...html.slice(f,f+9000).matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m=>text(m[1])).find(x=>/S&P 500/i.test(x)),v=row&&num(row.replace(/S&P 500/i,'').match(/[\d,]+\.\d+/)?.[0]);
  if(v>500)try{out.SPX={d:date(f,'stocks'),v}}catch{}
  return out;
@@ -53,8 +53,8 @@ export async function refresh(p,get,now=Date.now(),wait=ms=>new Promise(r=>setTi
  const s=p.series??={},m=p.meta??={},log=[],newest=k=>Object.keys(s[k]||{}).sort().at(-1)||'';
  const put=(k,o)=>{s[k]={...(s[k]||{}),...o};const ds=Object.keys(s[k]).sort();for(const d of ds.slice(0,-520))if(!p.keep||d<p.keep)delete s[k][d]};
  async function ask(name,want,keys,retry,fn){
-  const x=m[name]??={},before=keys.map(newest).join();if(!due(x,keys.map(newest).sort()[0],want,now,retry))return;x.tried=now;
-  try{await fn(x);x.error=null}catch(e){x.error=String(e.cause?.code||e.message).slice(0,120)}
+  const x=m[name]??={};if(x.v!==2){x.v=2;x.tried=0;delete x.tags}const before=keys.map(newest).join();if(!due(x,keys.map(newest).sort()[0],want,now,retry))return;x.tried=now;
+  try{await fn(x);x.error=null}catch(e){x.error=String(e.cause?.code||e.message).slice(0,120);if(e.sample)x.sample=e.sample}
   x.empty=keys.map(newest).join()===before?(x.empty||0)+1:0;log.push(name+(x.error?' failed: '+x.error:x.empty?' nothing new':' updated'));await wait(400);
  }
  // History pages are refreshed by EIA about weekly, so they are asked for at most once a day.
