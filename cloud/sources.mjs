@@ -39,13 +39,13 @@ export const sources={
  sanctions:{every:60,url:'https://www.federalregister.gov/api/v1/documents.json?conditions%5Bagencies%5D%5B%5D=foreign-assets-control-office&conditions%5Bagencies%5D%5B%5D=industry-and-security-bureau&order=newest&per_page=20',role:'Sanctions and export controls',from:'Published in the US Federal Register.',home:'United States',size:3,read:rules},
  canal:{every:180,url:'https://pancanal.com/en/maritime-services/advisory-to-shipping/',role:'Canal notices',from:bank+'Panama Canal Authority.',home:'Panama Canal',size:2,read:canal},
  taiwan:{every:720,url:'https://openapi.twse.com.tw/v1/opendata/t187ap05_L',role:'Company data',from:'Official filing with the Taiwan Stock Exchange.',home:'Taiwan',size:3,read:taiwan},
- smm:{every:30,url:'https://rss.metal.com/news/the_latest.xml',role:'Regional press',from:'Published by Shanghai Metals Market, a Chinese metals price service.',home:'China',size:2,read:smm},
+ shanghai:{every:30,url:'https://rss.metal.com/news/the_latest.xml',role:'Regional press',from:'Published by Shanghai Metals Market, a Chinese metals price service.',home:'China',size:2,read:smm},
  antara:{every:30,url:'https://en.antaranews.com/rss/business-investment.xml',role:'Regional press',from:'Published by ANTARA, Indonesia\'s state news agency.',home:'Indonesia',size:1,read:regional},
  brasil:{every:60,url:'https://agenciabrasil.ebc.com.br/en/rss/economia/feed.xml',role:'Regional press',from:'Published by Agência Brasil, Brazil\'s public news agency.',home:'Brazil',size:1,read:regional},
  astana:{every:60,url:'https://astanatimes.com/feed/',role:'Regional press',from:'Published by The Astana Times in Kazakhstan.',home:'Kazakhstan',size:1,read:regional},
  africa:{every:60,url:'https://allafrica.com/tools/headlines/rdf/business/headlines.rdf',role:'Regional press',from:'Listed by AllAfrica, which gathers African news outlets.',home:'',size:0,read:regional}
 };
-export const publisherName=k=>({ecb:'European Central Bank',boe:'Bank of England',boj:'Bank of Japan',speeches:'BIS',wto:'WTO',sanctions:'US Federal Register',canal:'Panama Canal Authority',taiwan:'Taiwan Stock Exchange',smm:'Shanghai Metals Market',antara:'ANTARA',brasil:'Agência Brasil',astana:'Astana Times',africa:'AllAfrica'}[k]);
+export const publisherName=k=>({ecb:'European Central Bank',boe:'Bank of England',boj:'Bank of Japan',speeches:'BIS',wto:'WTO',sanctions:'US Federal Register',canal:'Panama Canal Authority',taiwan:'Taiwan Stock Exchange',shanghai:'Shanghai Metals Market',antara:'ANTARA',brasil:'Agência Brasil',astana:'Astana Times',africa:'AllAfrica'}[k]);
 // Known dates, copied from each publisher's own 2027 schedule on 2026-12-26. Times are local to the publisher.
 const zoned=(d,t,tz)=>{const guess=Date.parse(d+'T'+t+':00Z'),p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(guess).map(x=>[x.type,x.value]));return guess-(Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute)-guess)};
 const NY='America/New_York',list=[

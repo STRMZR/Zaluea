@@ -76,11 +76,11 @@ async function main(dir){
   // Minutes between checks. The FAA pages change by the minute. The rest publish more slowly.
   ...[['nas',3,F.nas],['hazards',10,F.rss],['storms',30,F.rss],['policy',15,F.rss],['transport',60,F.rss],['world',9,F.rss],['shipping',15,F.rss],['fed',9,F.fed],['fedrules',30,F.fed],['register',120,s=>F.register(JSON.parse(s))],['transits',360,F.transits]].map(([k,p,f])=>task(k,p*min,async s=>{const b=await get(F.feeds[k],s);return b==null?null:f(b)})),
   // Macro sources, each no more often than it publishes.
-  ...Object.entries(sources).map(([k,x])=>task(k,x.every*min,async s=>{const b=await get(x.url,s);s.macro={role:x.role,from:x.from,home:x.home,size:x.size};if(b!=null)s.raw=(b.match(/<item\b/g)||[]).length;return b==null?null:x.read(b,s,now)})),
+  ...(delete state.sources.smm,Object.entries(sources)).map(([k,x])=>task(k,x.every*min,async s=>{const b=await get(x.url,s);s.macro={role:x.role,from:x.from,home:x.home,size:x.size};if(b!=null)s.raw=(b.match(/<item\b/g)||[]).length;return b==null?null:x.read(b,s,now)})),
   task('bea',bea.every*min,async s=>{const b=await get(bea.url,s);return b==null?null:bea.read(b)}),
   (async()=>{for(const c of Object.keys(F.series)){await task(c,120*min,async s=>{const b=await get(F.oilURL(c),s);return b==null?null:F.oil(b,c)});if(state.sources[c].fetched>=now)await wait(700)}})()
  ]);
- const titles=['world','shipping','smm','antara','brasil','astana'].flatMap(k=>state.sources[k]?.value||[]).map(x=>x.title);
+ const titles=['world','shipping','shanghai','antara','brasil','astana'].flatMap(k=>state.sources[k]?.value||[]).map(x=>x.title);
  if(gdeltDue(state.sources.gdelt,now))await task('gdelt',min,s=>gdelt(s,download,titles,now));
  const prices=load('prices.json',{}),book=load('paper.json',null);if(book?.start)prices.keep=new Date(book.start-400*864e5).toISOString().slice(0,10);
  const priced=await refresh(prices,get,now);store('prices.json',prices);if(priced.length)console.log('Prices: '+priced.join(', '));
