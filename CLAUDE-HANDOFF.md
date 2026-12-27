@@ -35,6 +35,15 @@ Live: https://strmzr.github.io/Zaluea/ · main is authoritative. hosted-phone-ap
 - cloud/prices.mjs: EIA spot energy (public, daily page plus weekly history), Treasury yields, ECB rates. FRED bans automated reading and Stooq needs a key, so neither is used. No signup-free source allows automated company stock prices.
 - cloud/market.mjs + metrics.mjs: paper trading only. Never connect a broker. Story -> shock() -> judge() with related markets (measured by ridge regression over 120 days), trend, supply data. simulate() replays all orders, filling at the first close dated after the decision. paper.json holds orders, market.json is what the Paper tab shows. Metrics were checked against NumPy in cloud/market.test.mjs.
 
+## Web search for the agents and the chat (2026-12-26)
+
+- cloud/news.mjs keeps the app's own headline index, news/YYYY-MM-DD.json on the data branch, nine days. Built from the GDELT 15-minute files already downloaded. Rows are [title, site, link, minutes since 1970, copies]. A one-time backfill samples the past eight days, one file per three hours, four files a run. It is a sample of world news, not all of it.
+- cloud/search.mjs runs before why.mjs. At most three searches a run, each subject at most hourly. It answers from the index first. The GDELT DOC API only adds to that; it often times out or returns 429, so it backs off from 30 minutes up to 6 hours. Failures never stop a run. Results are in search.json, API state in search.json `api`.
+- A cause must come before its effect. A press reason for airport delays must name the same place and a delay (`fits`). Regression: a Beirut headline was once used for Florida.
+- Press reasons alone never make a cause Likely. One result page may be opened if robots.txt allows; sites in `closed` are never opened.
+- hosted/web.mjs does the same search for the Chat page in the browser: own index, then GDELT, plus Wikipedia. It reads headlines only.
+- The workflow saves data as one parentless commit but uploads only changed files.
+
 ## Next, in priority order
 
 1. Unattended scheduling works since 2026-12-26 21:50 UTC. GitHub's own schedule never fired (many public reports of this in December 2026), so a free cron-job.org job named Meridian watcher starts the workflow every 3 minutes through workflow_dispatch. It signs in with the owner's fine-grained GitHub token (Actions on this repo only), stored only at cron-job.org. When the token expires the runs stop: the owner makes a new one and pastes it into that job. Never ask for the token, print it or commit it. Do not build a self-restarting workflow or leave the fork network.
