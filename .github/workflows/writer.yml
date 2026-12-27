@@ -21,6 +21,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/data" "$RUNNER_TEMP/notes"
           git fetch -q --depth 1 origin data && git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/data"
           if git fetch -q --depth 1 origin notes; then git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/notes"; fi
+          if git fetch -q --depth 1 origin thoughts; then git show FETCH_HEAD:thoughts.json > "$RUNNER_TEMP/thoughts.json" || true; fi
           if node cloud/write.mjs "$RUNNER_TEMP/data" "$RUNNER_TEMP/notes/notes.json" check; then echo "work=yes" >> "$GITHUB_OUTPUT"; fi
       - name: Reuse the writing model
         if: steps.new.outputs.work == 'yes'
@@ -32,7 +33,7 @@ jobs:
           key: writer-03b74727-${{ hashFiles('cloud/cpu/package-lock.json') }}
       - name: Write the reviews
         if: steps.new.outputs.work == 'yes'
-        env: {MERIDIAN_WRITE_SECONDS: '170'}
+        env: {MERIDIAN_WRITE_SECONDS: '170', MERIDIAN_THOUGHTS: '${{ runner.temp }}/thoughts.json'}
         run: |
           [ -d cloud/cpu/node_modules ] || npm ci --prefix cloud/cpu --ignore-scripts --omit=optional --no-audit --no-fund
           M="$HOME/meridian-writer/model.gguf"; mkdir -p "$HOME/meridian-writer"

@@ -32,6 +32,12 @@ export function material(r,article=[],same=[]){
  const body=article.join('\n').slice(0,3200);
  return ['Headline: '+(r.headline||r.title),'Source type: '+(r.role||'')+(r.url?', '+new URL(r.url).hostname.replace(/^www\./,''):''),'First reported: '+ago(age({...r,ends:0,posted:r.releasedAt??r.posted})),r.ends?'In force until: '+new Date(r.ends).toLocaleString('en-US',{timeZone:'America/Los_Angeles',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' Pacific':'',r.text&&r.text!==r.title&&!/^(?:Reported by|Early report|Headline only)/.test(r.text)?'Notice in plain words: '+r.text:'',r.remarks&&!String(r.text).includes(r.remarks)&&!/^(?:Reported by|Early report)/.test(r.remarks)?'Original wording: '+String(r.remarks).slice(0,900):'',same.length?'How other outlets headlined what looks like the same event:\n'+same.map(x=>'- '+x.title+' ('+x.domain+')').join('\n'):'',body?'Full article:\n'+body:'',''].filter(Boolean).join('\n');
 }
+const sentences=t=>t.split(/(?<=[.!?]) (?=[A-Z“"\[])/);
+// Keeps only sentences whose names and numbers are in the material. When reasoning is allowed, causes may be inferred, but never a military purpose or a new fact.
+export function grounded(text,material,{reasoning=false,count=6}={}){
+ const low=material.toLowerCase(),here=new Set(named(material).map(n=>n.name.toLowerCase())),facts=[{title:material}],cut=[],kept=sentences(text).filter(t=>{const w=unsupported(t.replace(/\[\d+\]/g,''),facts,{places,count}).filter(b=>{if(reasoning&&/^claim/.test(b)&&!/militar|operation|secret|covert/i.test(b))return false;const m=b.match(/^(?:place|name) (.+)$/)?.[1];return !m||!here.has(m.toLowerCase())&&!low.includes(m.toLowerCase().slice(0,5))&&!named(m).some(n=>here.has(n.name.toLowerCase()))});cut.push(...w);return !w.length});
+ return {text:kept.join(' '),cut:[...new Set(cut)]};
+}
 // Asks, then checks each sentence against the source and drops the ones that fail. If too little is left it asks once more with the problem named.
 export async function checked(ai,system,input,fields,{extra='',count=6,maxTokens,min=40,tries=2}={}){
  let bad=[];const facts=[{title:input}],low=input.toLowerCase(),here=new Set(named(input).map(n=>n.name.toLowerCase()));
@@ -46,7 +52,7 @@ export async function checked(ai,system,input,fields,{extra='',count=6,maxTokens
  }
  return {rejected:[...new Set(bad)]};
 }
-export async function write({view,notes,ai,now=()=>Date.now(),deadline=Infinity,read=async()=>[],rows=[],log=()=>{}}){
+export async function write({view,notes,ai,team=[],now=()=>Date.now(),deadline=Infinity,read=async()=>[],rows=[],log=()=>{}}){
  const byId={},old=notes.byId||{},live=new Map([...view.reports,...view.pins].map(r=>[r.id,r]));
  for(const [id,n] of Object.entries(old))if(live.has(id)&&(n.v===stamp(live.get(id))||n.text))byId[id]=n;
  // Biggest first, then newest, so a flood of routine notices never delays a review that matters.
@@ -60,9 +66,9 @@ export async function write({view,notes,ai,now=()=>Date.now(),deadline=Infinity,
   }catch(e){log('FAILED '+r.title.slice(0,80)+': '+e.message);if(/abort/i.test(e.name+e.message))continue;throw e}
  }
  // The lead writes again when the top of the list or its reviews change.
- const top=priorities(view.reports,view.pins,view.why).filter(x=>x.level!=='Minor').slice(0,6),key=createHash('sha256').update('lead-2|'+top.map(x=>x.id+(byId[x.id]?.at||'')).join('|')).digest('hex').slice(0,12);let lead=notes.lead||null;
+ const top=priorities(view.reports,view.pins,view.why).filter(x=>x.level!=='Minor').slice(0,6),key=createHash('sha256').update('lead-3|'+(team[0]?.at||'')+top.map(x=>x.id+(byId[x.id]?.at||'')).join('|')).digest('hex').slice(0,12);let lead=notes.lead||null;
  if(top.length&&(lead?.v!==key||now()-lead.at>2*hour)){ // Always, even when the managers used up the time.
-  const input=top.map((x,i)=>{const r=live.get(x.id),n=byId[x.id];return (i+1)+'. '+x.title+(r?' ('+(names.get(r.track)||r.track)+' manager, first reported '+ago(age({...r,ends:0}))+')':' (pattern the team is tracking)')+'\n   '+(n?.text||r?.text||x.why)+(n?.unknown?' Open question: '+n.unknown:'')}).join('\n')+'\n\nLinks found so far:\n'+(view.ties.filter(t=>top.some(x=>x.id===t.a)&&top.some(x=>x.id===t.b)).slice(0,5).map(t=>'- '+live.get(t.a)?.title+' + '+live.get(t.b)?.title+': '+t.why).join('\n')||'- none');
+  const input=top.map((x,i)=>{const r=live.get(x.id),n=byId[x.id];return (i+1)+'. '+x.title+(r?' ('+(names.get(r.track)||r.track)+' manager, first reported '+ago(age({...r,ends:0}))+')':' (pattern the team is tracking)')+'\n   '+(n?.text||r?.text||x.why)+(n?.unknown?' Open question: '+n.unknown:'')}).join('\n')+'\n\nLinks found so far:\n'+(view.ties.filter(t=>top.some(x=>x.id===t.a)&&top.some(x=>x.id===t.b)).slice(0,5).map(t=>'- '+live.get(t.a)?.title+' + '+live.get(t.b)?.title+': '+t.why).join('\n')||'- none')+(team.length?'\n\nWhat your team concluded in discussion. Use it where it bears on these reports, and keep its level of certainty:\n'+team.slice(0,3).map(t=>'- ('+t.status+') '+t.conclusion).join('\n'):'');
   const out=await checked(ai,leadPrompt,input,['brief','watch'],{maxTokens:340,min:80,tries:3,extra:'linked to'});
   const start_=x=>byId[x.id]?.text?.split(/(?<=[.!?]) (?=[A-Z“"])/)[0];
   if(out.rejected){ // Better the managers' own checked openings than an old briefing.
@@ -76,8 +82,8 @@ export async function write({view,notes,ai,now=()=>Date.now(),deadline=Infinity,
 }
 if(process.argv[1]===new URL(import.meta.url).pathname){
  const [,,dir,out,mode]=process.argv,load=(f,d)=>{try{return JSON.parse(fs.readFileSync(f,'utf8'))}catch{return d}},j=(f,d)=>load(dir+'/'+f,d);
- const notes=load(out,{}),view=snapshot(j('current.json'),j('reports.json',[]),Date.now(),j('pins.json',[]),j('why.json',null));
+ const notes=load(out,{}),team=(load(process.env.MERIDIAN_THOUGHTS||'',{}).talks||[]).filter(t=>Date.now()-t.at<12*hour),view=snapshot(j('current.json'),j('reports.json',[]),Date.now(),j('pins.json',[]),j('why.json',null));
  if(mode==='check'){const n=[...view.reports,...view.pins].filter(r=>notes.byId?.[r.id]?.v!==stamp(r)).length;console.log(n+' releases to review');process.exit(n||!notes.lead?0:1)}
  const {start}=await import('./cpu/writer.mjs'),t=Date.now(),ai=await start(process.env.MERIDIAN_WRITER);console.log('Model ready in',Date.now()-t,'ms');
- try{const r=await write({view,notes,ai,deadline:Date.now()+(+process.env.MERIDIAN_WRITE_SECONDS||240)*1000,read:fullText,rows:headlines(dir,Date.now()-48*hour,Date.now()).sort((a,b)=>b.at-a.at),log:console.log});fs.writeFileSync(out,JSON.stringify({model:'Qwen3.5 9B',...r}));console.log('Reviewed',r.done,'rejected',r.rejected,'left',r.left)}finally{await ai.close()}
+ try{const r=await write({view,notes,ai,team,deadline:Date.now()+(+process.env.MERIDIAN_WRITE_SECONDS||240)*1000,read:fullText,rows:headlines(dir,Date.now()-48*hour,Date.now()).sort((a,b)=>b.at-a.at),log:console.log});fs.writeFileSync(out,JSON.stringify({model:'Qwen3.5 9B',...r}));console.log('Reviewed',r.done,'rejected',r.rejected,'left',r.left)}finally{await ai.close()}
 }

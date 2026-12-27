@@ -1,0 +1,41 @@
+name: Meridian discussions
+# The agents talk a question through and the AI trading desk decides, on a larger open model. No keys, no paid provider. Follows the watcher, but only works when something is due.
+on:
+  workflow_run: {workflows: [Meridian watcher], types: [completed], branches: [main]}
+  push: {branches: [main], paths: ['cloud/think.mjs', '.github/workflows/thinker.yml']}
+permissions: {contents: write}
+concurrency: {group: meridian-discussions, cancel-in-progress: false}
+jobs:
+  think:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: {node-version: 24}
+      - run: node --test cloud/think.test.mjs
+      - name: Is anything worth discussing?
+        id: due
+        run: |
+          mkdir -p "$RUNNER_TEMP/data" "$RUNNER_TEMP/notes" "$RUNNER_TEMP/thoughts"
+          git fetch -q --depth 1 origin data && git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/data"
+          if git fetch -q --depth 1 origin notes; then git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/notes"; fi
+          if git fetch -q --depth 1 origin thoughts; then git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/thoughts"; fi
+          if node cloud/think.mjs "$RUNNER_TEMP/data" "$RUNNER_TEMP/notes/notes.json" "$RUNNER_TEMP/thoughts/thoughts.json" check; then echo "work=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: Get the model
+        if: steps.due.outputs.work == 'yes'
+        run: |
+          npm ci --prefix cloud/cpu --ignore-scripts --omit=optional --no-audit --no-fund >/dev/null
+          curl -fsSL --retry 3 --max-time 900 'https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/a483e9e6cbd595906af30beda3187c2663a1118c/Qwen3.6-35B-A3B-UD-Q2_K_XL.gguf' -o "$RUNNER_TEMP/model.gguf"
+          echo "96b9c0af5c77a4ecaabe3983175112b5ece763261c1ece12b2494b692a70dad7  $RUNNER_TEMP/model.gguf" | sha256sum -c -
+      - name: Discuss and decide
+        if: steps.due.outputs.work == 'yes'
+        run: MERIDIAN_WRITER="$RUNNER_TEMP/model.gguf" node cloud/think.mjs "$RUNNER_TEMP/data" "$RUNNER_TEMP/notes/notes.json" "$RUNNER_TEMP/thoughts/thoughts.json"
+      - name: Save to the thoughts branch
+        if: steps.due.outputs.work == 'yes'
+        env: {TOKEN: '${{ github.token }}'}
+        run: |
+          cd "$RUNNER_TEMP/thoughts" && rm -rf .git && git init -q && git add thoughts.json
+          C=$(git -c user.name=meridian-watcher -c user.email=actions@users.noreply.github.com commit-tree "$(git write-tree)" -m "Thought $(date -u +%FT%TZ)")
+          git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" "$C:refs/heads/thoughts"
