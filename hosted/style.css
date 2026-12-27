@@ -54,7 +54,7 @@ main{position:relative;overflow:hidden}
 .page{position:absolute;inset:0;display:none;overflow:auto;background:var(--deep);overscroll-behavior:contain}
 [data-view=brief] #vbrief,[data-view=trade] #vtrade{display:block}[data-view=agents] #vagents,[data-view=chat] #vchat{display:flex;flex-direction:column;overflow:hidden}
 #brief,#vtrade>*{max-width:760px;margin-inline:auto;padding-inline:var(--pad)}#brief{padding-block:22px 48px}
-.sum{font:500 24px/1.28 var(--semi);text-wrap:pretty}.when{margin-top:8px;font-size:14px;color:var(--soft)}
+.sum{font:500 24px/1.28 var(--semi);text-wrap:pretty}.topline{display:block;width:100%;min-height:0;padding:0;border:0;background:none;text-align:left;font-weight:400}.topline:hover{background:none}.topline .sum{display:block;margin:10px 0 8px}.topline small{font-size:15px;line-height:1.4;color:var(--soft)}.when{margin-top:8px;font-size:14px;color:var(--soft)}
 .sec{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:34px 0 0;padding-bottom:8px;border-bottom:1px solid var(--rule)}.sec h2{font-size:20px}.sec span{font-size:14px;color:var(--soft)}
 .row{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:2px 8px;width:100%;min-height:52px;padding:12px 0;border:0;border-bottom:1px solid var(--hair);border-radius:0;background:none;text-align:left;font-weight:400;align-items:start}button.row:hover{background:var(--hover)}
 .row>svg{width:16px;height:16px;margin-top:3px;stroke:none;fill:none;overflow:visible}.row b{font-weight:500;line-height:1.35}.row time,.row .num{font-size:14px;line-height:1.6;color:var(--soft);white-space:nowrap;font-variant-numeric:tabular-nums}.row small{grid-column:2/-1;font-size:14px;line-height:1.4;color:var(--soft)}.row.old b{color:var(--soft)}

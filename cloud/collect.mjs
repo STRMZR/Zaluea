@@ -76,7 +76,7 @@ async function main(dir){
   // Minutes between checks. The FAA pages change by the minute. The rest publish more slowly.
   ...[['nas',3,F.nas],['hazards',10,F.rss],['storms',30,F.rss],['policy',15,F.rss],['transport',60,F.rss],['world',9,F.rss],['shipping',15,F.rss],['fed',9,F.fed],['fedrules',30,F.fed],['register',120,s=>F.register(JSON.parse(s))],['transits',360,F.transits]].map(([k,p,f])=>task(k,p*min,async s=>{const b=await get(F.feeds[k],s);return b==null?null:f(b)})),
   // Macro sources, each no more often than it publishes.
-  ...Object.entries(sources).map(([k,x])=>task(k,x.every*min,async s=>{const b=await get(x.url,s);s.macro={role:x.role,from:x.from,home:x.home,size:x.size};return b==null?null:x.read(b,s,now)})),
+  ...Object.entries(sources).map(([k,x])=>task(k,x.every*min,async s=>{const b=await get(x.url,s);s.macro={role:x.role,from:x.from,home:x.home,size:x.size};if(b!=null)s.raw=(b.match(/<item\b/g)||[]).length;return b==null?null:x.read(b,s,now)})),
   task('bea',bea.every*min,async s=>{const b=await get(bea.url,s);return b==null?null:bea.read(b)}),
   (async()=>{for(const c of Object.keys(F.series)){await task(c,120*min,async s=>{const b=await get(F.oilURL(c),s);return b==null?null:F.oil(b,c)});if(state.sources[c].fetched>=now)await wait(700)}})()
  ]);
@@ -92,7 +92,7 @@ async function main(dir){
  const current={at:Date.now(),items:candidates(view.facts).filter(f=>!f.stale&&!['superseded','cancelled'].includes(f.status)&&!skip.has(f.role)).map(f=>({id:f.id,track:owner(f,track.get(f.role)),role:f.role,title:f.title,remarks:f.remarks||f.description||'',status:f.status,replaces:f.replaces,was:f.was,priority:f.priority,releasedAt:f.at,ends:f.end,url:f.url,...(f.homeSize!=null?{homeSize:f.homeSize}:{}),...(notices.get(f.id)?.flow?{flow:notices.get(f.id).flow}:{}),...locate(f,state.sources.hazards?.value)})).filter(r=>eligible(r))};
  store('current.json',current);
  queue=activeRows(current,[...fresh,...queue]);store('queue.json',queue);store('state.json',state);
- const health=Object.fromEntries(Object.entries(state.sources).map(([k,s])=>[k,{fetched:s.fetched,error:s.error,items:Array.isArray(s.value)?s.value.length:s.value?1:0}]));store('health.json',{at:Date.now(),health});
+ const health=Object.fromEntries(Object.entries(state.sources).map(([k,s])=>[k,{fetched:s.fetched,error:s.error,items:Array.isArray(s.value)?s.value.length:s.value?1:0,...(s.raw?{listed:s.raw}:{})}]));store('health.json',{at:Date.now(),health});
  for(const [k,h] of Object.entries(health))console.log((h.error?'FAIL ':'ok   ')+k+' '+(h.error||h.items+' items'));
  console.log(asked+' requests, '+saved+' answered "unchanged"');
  console.log(fresh.length+' new releases, '+queue.length+' waiting for review');

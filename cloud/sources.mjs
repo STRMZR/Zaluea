@@ -2,7 +2,7 @@
 import {rss} from '../meridian/feeds.mjs';
 import {relevant} from './macro.mjs';
 const min=60000,day=864e5,clean=s=>String(s||'').replace(/<!\[CDATA\[|\]\]>/g,'').replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/&#0?39;|&rsquo;/g,'’').replace(/&quot;/g,'"').replace(/\s+/g,' ').trim(),http=s=>/^https?:\/\//.test(s||'')?s:'';
-const feed=(keep,drop)=>xml=>rss(xml).filter(x=>keep.test(x.title)&&!drop?.test(x.title));
+const feed=(keep,drop,by='')=>xml=>rss(xml).filter(x=>keep.test(x.title)&&!drop?.test(x.title)).map(x=>({...x,title:(by&&by+': ')+x.title.replace(/^\(Reference\) /,'')}));
 // Regional agencies publish everything, so their stories must pass the same subject and noise filter as world coverage.
 const regional=xml=>rss(xml).filter(x=>relevant(x.title));
 // RSS 1.0, used by the Bank for International Settlements.
@@ -12,7 +12,7 @@ export function smm(xml){return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item
 // Sanctions and export controls, as published in the Federal Register.
 export function rules(json){
  const seen=new Set();return JSON.parse(json).results.map(r=>{const bis=/Industry and Security/.test(JSON.stringify(r.agencies||r.agency_names||'')),who=bis?'US export controls':'US sanctions',about=clean(r.abstract),names=about.match(/\b(?:Iran|Russia|China|Venezuela|Cuba|North Korea|Syria|Belarus|Yemen|Houthis?|Iraq|Lebanon|Sudan|Myanmar|Burma|Afghanistan)\w*\b/g);
-  const generic=/^Notice of OFAC Sanctions Actions?$/i.test(r.title);return {title:generic?'US adds or changes sanctions'+(names?' related to '+[...new Set(names)].slice(0,3).join(', '):''):who+': '+clean(r.title),url:http(r.html_url),at:Date.parse(r.publication_date),summary:about.slice(0,300)}}).filter(x=>Number.isFinite(x.at)&&!/information collection|agency information|advisory committee|meeting|order denying|denial of export privileges|paperwork/i.test(x.title)).filter(x=>{const k=x.title+x.at;return !seen.has(k)&&seen.add(k)});
+  const generic=/^Notice of OFAC Sanctions Actions?$/i.test(r.title);return {title:generic?'US adds or changes sanctions'+(names?' related to '+[...new Set(names)].slice(0,3).join(', '):''):who+': '+clean(r.title),url:http(r.html_url),at:Date.parse(r.publication_date+'T13:00:00Z'),summary:about.slice(0,300)}}).filter(x=>Number.isFinite(x.at)&&!/information collection|agency information|advisory committee|meeting|order denying|denial of export privileges|paperwork|space reform|DPAS|onshoring/i.test(x.title)).filter(x=>{const k=x.title;return !seen.has(k)&&seen.add(k)});
 }
 // Monthly sales of Taiwan's largest chip and electronics makers, from the exchange's open data. A month is reported once.
 const watch={2330:'TSMC',2317:'Foxconn (Hon Hai)',2454:'MediaTek'};
@@ -31,9 +31,9 @@ export function canal(html,s,now=Date.now()){
 }
 const bank='Published by the ';
 export const sources={
- ecb:{every:15,url:'https://www.ecb.europa.eu/rss/press.html',role:'Central bank',from:bank+'European Central Bank.',home:'Germany',size:3,read:feed(/monetary policy (?:decisions?|statement)|interest rate|emergency|liquidity|swap line|wage tracker|asset purchase|inflation|financial stability review/i,/survey of|appoint|banknote/i)},
- boe:{every:15,url:'https://www.bankofengland.co.uk/rss/news',role:'Central bank',from:bank+'Bank of England.',home:'UK',size:2,read:feed(/bank rate|monetary policy (?:summary|report)|\bgilts?\b|emergency|liquidity|financial stability report|stress test|market intervention/i,/minutes of the (?:money market|court)|transcript|appoint/i)},
- boj:{every:15,url:'https://www.boj.or.jp/en/rss/whatsnew.xml',role:'Central bank',from:bank+'Bank of Japan.',home:'Japan',size:3,read:feed(/statement on monetary policy|minutes of the monetary policy meeting|outlook for economic|tankan|change in the guideline|outright purchases of japanese|emergency|intervention/i,/results? of|competitive auction/i)},
+ ecb:{every:15,url:'https://www.ecb.europa.eu/rss/press.html',role:'Central bank',from:bank+'European Central Bank.',home:'European Union',size:3,read:feed(/monetary policy (?:decisions?|statement)|interest rate|emergency|liquidity|swap line|wage tracker|asset purchase|inflation|financial stability review/i,/survey of|appoint|banknote|in addition to decisions/i,'ECB')},
+ boe:{every:15,url:'https://www.bankofengland.co.uk/rss/news',role:'Central bank',from:bank+'Bank of England.',home:'UK',size:2,read:feed(/bank rate|monetary policy (?:summary|report)|\bgilts?\b|emergency|liquidity|financial stability report|stress test|market intervention/i,/minutes of the (?:money market|court)|transcript|appoint/i,'Bank of England')},
+ boj:{every:15,url:'https://www.boj.or.jp/en/rss/whatsnew.xml',role:'Central bank',from:bank+'Bank of Japan.',home:'Japan',size:3,read:feed(/statement on monetary policy|minutes of the monetary policy meeting|outlook for economic|tankan|change in the guideline|outright purchases of japanese|emergency|intervention/i,/results? of|competitive auction|comprehensive data/i,'Bank of Japan')},
  speeches:{every:60,url:'https://www.bis.org/doclist/cbspeeches.rss',role:'Official statements',from:'A central banker\'s speech, listed by the Bank for International Settlements.',home:'Switzerland',size:0,read:x=>rdf(x).filter(r=>/monetary policy|inflation|interest rates?|financial stability|exchange rate|recession/i.test(r.title)).slice(0,6)},
  wto:{every:60,url:'https://www.wto.org/library/rss/latest_news_e.xml',role:'Official statements',from:bank+'World Trade Organization.',home:'Switzerland',size:0,read:feed(/dispute|panel|appellate|tariff|safeguard|trade (?:statistics|forecast|barometer|growth|volume)|restrict|agreement enters|accession/i,/workshop|seminar|technical assistance|young/i)},
  sanctions:{every:60,url:'https://www.federalregister.gov/api/v1/documents.json?conditions%5Bagencies%5D%5B%5D=foreign-assets-control-office&conditions%5Bagencies%5D%5B%5D=industry-and-security-bureau&order=newest&per_page=20',role:'Sanctions and export controls',from:'Published in the US Federal Register.',home:'United States',size:3,read:rules},
