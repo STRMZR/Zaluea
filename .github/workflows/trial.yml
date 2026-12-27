@@ -1,0 +1,29 @@
+name: Model trial
+# Compares models on the same live material. Prints only, saves nothing.
+on: {push: {branches: [trial]}}
+permissions: {contents: read}
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: small-9B, url: 'https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf'}
+          - {name: big-35B, url: 'https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/a483e9e6cbd595906af30beda3187c2663a1118c/Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf'}
+          - {name: big-35B-Q2KXL, url: 'https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/a483e9e6cbd595906af30beda3187c2663a1118c/Qwen3.6-35B-A3B-UD-Q2_K_XL.gguf'}
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: {node-version: 24}
+      - run: |
+          free -g | head -2; df -h / | tail -1; nproc; lscpu | grep "Model name"
+          mkdir -p "$RUNNER_TEMP/data" "$RUNNER_TEMP/notes"
+          git fetch -q --depth 1 origin data && git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/data"
+          git fetch -q --depth 1 origin notes && git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/notes"
+          npm ci --prefix cloud/cpu --ignore-scripts --omit=optional --no-audit --no-fund >/dev/null
+          time curl -fsSL --retry 2 '${{ matrix.url }}' -o "$RUNNER_TEMP/m.gguf"; ls -l "$RUNNER_TEMP/m.gguf"; sha256sum "$RUNNER_TEMP/m.gguf"
+          MERIDIAN_WRITER="$RUNNER_TEMP/m.gguf" MERIDIAN_MODEL=${{ matrix.name }} node cloud/think.mjs "$RUNNER_TEMP/data" "$RUNNER_TEMP/notes/notes.json" "$RUNNER_TEMP/th.json"
+          free -g | head -2

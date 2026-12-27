@@ -32,6 +32,12 @@ export function material(r,article=[],same=[]){
  const body=article.join('\n').slice(0,3200);
  return ['Headline: '+(r.headline||r.title),'Source type: '+(r.role||'')+(r.url?', '+new URL(r.url).hostname.replace(/^www\./,''):''),'First reported: '+ago(age({...r,ends:0,posted:r.releasedAt??r.posted})),r.ends?'In force until: '+new Date(r.ends).toLocaleString('en-US',{timeZone:'America/Los_Angeles',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' Pacific':'',r.text&&r.text!==r.title&&!/^(?:Reported by|Early report|Headline only)/.test(r.text)?'Notice in plain words: '+r.text:'',r.remarks&&!String(r.text).includes(r.remarks)&&!/^(?:Reported by|Early report)/.test(r.remarks)?'Original wording: '+String(r.remarks).slice(0,900):'',same.length?'How other outlets headlined what looks like the same event:\n'+same.map(x=>'- '+x.title+' ('+x.domain+')').join('\n'):'',body?'Full article:\n'+body:'',''].filter(Boolean).join('\n');
 }
+const sentences=t=>t.split(/(?<=[.!?]) (?=[A-Z“"\[])/);
+// Keeps only sentences whose names and numbers are in the material. When reasoning is allowed, causes may be inferred, but never a military purpose or a new fact.
+export function grounded(text,material,{reasoning=false,count=6}={}){
+ const low=material.toLowerCase(),here=new Set(named(material).map(n=>n.name.toLowerCase())),facts=[{title:material}],cut=[],kept=sentences(text).filter(t=>{const w=unsupported(t.replace(/\[\d+\]/g,''),facts,{places,count}).filter(b=>{if(reasoning&&/^claim/.test(b)&&!/militar|operation|secret|covert/i.test(b))return false;const m=b.match(/^(?:place|name) (.+)$/)?.[1];return !m||!here.has(m.toLowerCase())&&!low.includes(m.toLowerCase().slice(0,5))&&!named(m).some(n=>here.has(n.name.toLowerCase()))});cut.push(...w);return !w.length});
+ return {text:kept.join(' '),cut:[...new Set(cut)]};
+}
 // Asks, then checks each sentence against the source and drops the ones that fail. If too little is left it asks once more with the problem named.
 export async function checked(ai,system,input,fields,{extra='',count=6,maxTokens,min=40,tries=2}={}){
  let bad=[];const facts=[{title:input}],low=input.toLowerCase(),here=new Set(named(input).map(n=>n.name.toLowerCase()));
