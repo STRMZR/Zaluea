@@ -32,20 +32,19 @@ export function material(r,article=[],same=[]){
  const body=article.join('\n').slice(0,3200);
  return ['Headline: '+(r.headline||r.title),'Source type: '+(r.role||'')+(r.url?', '+new URL(r.url).hostname.replace(/^www\./,''):''),'First reported: '+ago(age({...r,ends:0,posted:r.releasedAt??r.posted})),r.ends?'In force until: '+new Date(r.ends).toLocaleString('en-US',{timeZone:'America/Los_Angeles',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' Pacific':'',r.text&&r.text!==r.title&&!/^(?:Reported by|Early report|Headline only)/.test(r.text)?'Notice in plain words: '+r.text:'',r.remarks&&!String(r.text).includes(r.remarks)&&!/^(?:Reported by|Early report)/.test(r.remarks)?'Original wording: '+String(r.remarks).slice(0,900):'',same.length?'How other outlets headlined what looks like the same event:\n'+same.map(x=>'- '+x.title+' ('+x.domain+')').join('\n'):'',body?'Full article:\n'+body:'',''].filter(Boolean).join('\n');
 }
-// Asks, checks the wording against the source, and gives one more chance with the problem named, two for the lead.
+// Asks, then checks each sentence against the source and drops the ones that fail. If too little is left it asks once more with the problem named.
 export async function checked(ai,system,input,fields,{extra='',count=6,maxTokens,min=40,tries=2}={}){
- let bad=[];const facts=[{title:input}];
- for(let i=0;i<tries;i++){
-  const out=await ai.ask(system,input+(bad.length?'\n\nYour last draft used things that the material does not say: '+bad.join(', ')+'. Write it again without those words or claims.':''),S(fields),{maxTokens,temperature:i?.1:.3});
-  const r=Object.fromEntries(fields.map(k=>[k,one(out?.[k])]));
-  const said=Object.values(r).join(' '),low=input.toLowerCase(),here=new Set(named(input).map(n=>n.name.toLowerCase()));
+ let bad=[];const facts=[{title:input}],low=input.toLowerCase(),here=new Set(named(input).map(n=>n.name.toLowerCase()));
+ if(/\breasons?\b|\bcause|\bdue to\b/i.test(input))extra+=' due to because of'; // The source gives a reason, so naming it is fair.
+ const wrong=(t,judge)=>[...unsupported(t,facts,{places,count,extra}).filter(b=>{const m=b.match(/^(?:place|name) (.+)$/)?.[1];
   // "Poland" is fine when the source says "Polish", and "Iranian" when it says "Iran".
-  bad=unsupported(said,facts,{places,count,extra}).filter(b=>{const m=b.match(/^(?:place|name) (.+)$/)?.[1];return !m||!here.has(m.toLowerCase())&&!low.includes(m.toLowerCase().slice(0,5))&&!named(m).some(n=>here.has(n.name.toLowerCase()))});
-  for(const [w] of r[fields[0]].matchAll(puff))if(!low.includes(w.toLowerCase())&&!bad.includes('judgement "'+w.toLowerCase()+'"'))bad.push('judgement "'+w.toLowerCase()+'"');
-  if(r[fields[0]].length<min)bad.push('too short');
-  if(!bad.length)return r;
+  return !m||!here.has(m.toLowerCase())&&!low.includes(m.toLowerCase().slice(0,5))&&!named(m).some(n=>here.has(n.name.toLowerCase()))}),...(judge?[...t.matchAll(puff)].map(m=>m[0].toLowerCase()).filter(w=>!low.includes(w)).map(w=>'judgement "'+w+'"'):[])];
+ for(let i=0;i<tries;i++){
+  const out=await ai.ask(system,input+(bad.length?'\n\nYour last draft used things that the material does not say: '+[...new Set(bad)].join(', ')+'. Write it again without those words or claims.':''),S(fields),{maxTokens,temperature:i?.1:.3}),r={};bad=[];
+  for(const k of fields){const main=k===fields[0],kept=one(out?.[k]).split(/(?<=[.!?]) (?=[A-Z“"])/).filter(t=>{const w=wrong(t,main);bad.push(...w);return !w.length});r[k]=kept.join(' ');if(main&&r[k].length<min){bad.push('too short');r[k]=''}}
+  if(r[fields[0]])return {...r,...(bad.length?{cut:[...new Set(bad)]}:{})};
  }
- return {rejected:bad};
+ return {rejected:[...new Set(bad)]};
 }
 export async function write({view,notes,ai,now=()=>Date.now(),deadline=Infinity,read=async()=>[],rows=[],log=()=>{}}){
  const byId={},old=notes.byId||{},live=new Map([...view.reports,...view.pins].map(r=>[r.id,r]));
@@ -57,7 +56,7 @@ export async function write({view,notes,ai,now=()=>Date.now(),deadline=Infinity,
   try{
    const article=r.impact?.level==='Minor'?[]:await read(r),out=await checked(ai,managerPrompt(names.get(r.track)||r.track),material(r,article,/coverage$|news$|press$/i.test(r.role||'')?others(r,rows):[]),['review','unknown']);
    byId[r.id]={v:stamp(r),at:now(),...(out.rejected?{rejected:out.rejected}:{text:trim(out.review),unknown:out.unknown,read:article.length?'article':'text'})};out.rejected?rejected++:done++;
-   log((out.rejected?'REJECTED '+out.rejected.join(', '):'OK')+' '+Math.round((now()-t)/1000)+'s '+(article.length?'[article] ':'')+r.title.slice(0,90)+(out.review?'\n   > '+out.review+'\n   ? '+out.unknown:''));
+   log((out.rejected?'REJECTED '+out.rejected.join(', '):'OK')+' '+Math.round((now()-t)/1000)+'s '+(out.cut?'[cut: '+out.cut.join(', ')+'] ':'')+(article.length?'[article] ':'')+r.title.slice(0,90)+(out.review?'\n   > '+out.review+'\n   ? '+out.unknown:''));
   }catch(e){log('FAILED '+r.title.slice(0,80)+': '+e.message);if(/abort/i.test(e.name+e.message))continue;throw e}
  }
  // The lead writes again when the top of the list or its reviews change.
@@ -65,7 +64,7 @@ export async function write({view,notes,ai,now=()=>Date.now(),deadline=Infinity,
  if(top.length&&(lead?.v!==key||now()-lead.at>2*hour)){ // Always, even when the managers used up the time.
   const input=top.map((x,i)=>{const r=live.get(x.id),n=byId[x.id];return (i+1)+'. '+x.title+(r?' ('+(names.get(r.track)||r.track)+' manager, first reported '+ago(age({...r,ends:0}))+')':' (pattern the team is tracking)')+'\n   '+(n?.text||r?.text||x.why)+(n?.unknown?' Open question: '+n.unknown:'')}).join('\n')+'\n\nLinks found so far:\n'+(view.ties.filter(t=>top.some(x=>x.id===t.a)&&top.some(x=>x.id===t.b)).slice(0,5).map(t=>'- '+live.get(t.a)?.title+' + '+live.get(t.b)?.title+': '+t.why).join('\n')||'- none');
   const out=await checked(ai,leadPrompt,input,['brief','watch'],{maxTokens:340,min:80,tries:3,extra:'linked to'});
-  if(out.rejected)log('LEAD REJECTED '+out.rejected.join(', '));else{lead={v:key,at:now(),text:out.brief,watch:out.watch,ids:top.map(x=>x.id)};log('LEAD\n   > '+lead.text+'\n   ? '+lead.watch)}
+  if(out.rejected)log('LEAD REJECTED '+out.rejected.join(', '));else{lead={v:key,at:now(),text:out.brief,watch:out.watch,ids:top.map(x=>x.id)};log('LEAD'+(out.cut?' [cut: '+out.cut.join(', ')+']':'')+'\n   > '+lead.text+'\n   ? '+lead.watch)}
  }
  return {at:now(),byId,lead,done,rejected,left:todo.length-done-rejected};
 }

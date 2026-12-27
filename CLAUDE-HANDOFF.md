@@ -97,6 +97,6 @@ Node 24: run node --test meridian/test.mjs cloud/test.mjs cloud/market.test.mjs 
 
 - Until this date no agent wrote anything: a 0.5B model picked quotes for a few reports and the rest, the chat and the lead were rules. Say so if asked.
 - `.github/workflows/writer.yml` follows each watcher run. `cloud/write.mjs` has Qwen3.5 9B (Apache 2.0, pinned hash, CPU, about 30 seconds a release) write one review per release as that manager, biggest first, then the lead's briefing. Output is `notes.json` on the `notes` branch, so it never delays the news.
-- Input is the headline, source wording, up to 10 other outlets' headlines on the same event, and the full article where robots.txt allows it (memory only). `checked()` refuses names, numbers, causes and judgements that are not in the input, retries once, then drops the review.
+- Input is the headline, source wording, up to 10 other outlets' headlines on the same event, and the full article where robots.txt allows it (memory only). `checked()` checks each sentence and drops any with names, numbers, causes or judgements that are not in the input. If too little is left it retries, then drops the review.
 - The app labels every text: "AI review" or "not reviewed yet". Rules, not AI: importance scores, the search for causes, pins, links, paper trading and the Chat page's quick lookup. Chat's real AI is the Ask Claude button.
 - To change model or prompts, change the version word in `stamp()` so old reviews are redone.

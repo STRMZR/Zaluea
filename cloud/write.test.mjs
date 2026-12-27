@@ -29,3 +29,6 @@ test('the word for a people is fine when the source names the country, another c
  const ask=t=>checked({ask:async()=>({review:t})},'','Headline: Iran says two oil tankers caught fire',['review']);
  assert.ok((await ask('Two oil tankers caught fire, according to Iranian officials there.')).review);assert.ok((await ask('Two oil tankers caught fire, according to Turkish officials there.')).rejected);
 });
+test('one bad sentence is dropped and the rest is kept',async()=>{
+ let n=0;const o=await checked({ask:async()=>{n++;return {review:'Two oil tankers caught fire near Iran after hitting a mine. This may raise 40 new questions.'}}},'','Headline: Iran says two oil tankers caught fire after hitting a mine',['review']);assert.equal(n,1);assert.equal(o.review,'Two oil tankers caught fire near Iran after hitting a mine.');assert.ok(o.cut.length);
+});
