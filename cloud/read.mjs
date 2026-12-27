@@ -84,6 +84,8 @@ export async function readArticle(r,{summary='',model,spend,get=fetcher}={}){
   const s=await study(r,story(p.html),model,spend);if(!s)throw Error('No article text found');return {...s,at};
  }catch(e){const tries=(r.article?.tries||0)+1;return tries>=3&&brief||{basis:'none',at,tries,why:String(e.cause?.code||e.message).slice(0,80)}}
 }
+// The whole article for the writing model, from the same permitted sites and under the same robots.txt check. Held in memory only.
+export async function fullText(r,get=fetcher){try{if(!readable(r.url))return [];const p=await page(r.url,get);return p.skip?[]:story(p.html)}catch{return []}}
 if(process.argv[1]===new URL(import.meta.url).pathname){ // Tells the workflow whether anything is worth reading in this run.
  const load=(f,d)=>{try{return JSON.parse(fs.readFileSync(process.argv[2]+'/'+f,'utf8'))}catch{return d}};
  process.exit(wanted(load('reports.json',[]),load('current.json',{items:[]}).items).some(r=>{try{return sites.has(bare(new URL(r.url).hostname))}catch{return false}})?0:1);

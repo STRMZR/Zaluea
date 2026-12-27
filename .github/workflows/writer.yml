@@ -1,0 +1,47 @@
+name: Meridian agents
+# Writes the managers' reviews and the lead's briefing with an open model on a standard runner. No keys, no paid provider. Follows each watcher run.
+on:
+  workflow_run: {workflows: [Meridian watcher], types: [completed], branches: [main]}
+  push: {branches: [main], paths: ['cloud/write.mjs', 'cloud/cpu/writer.mjs', '.github/workflows/writer.yml']}
+permissions: {contents: write}
+concurrency: {group: meridian-agents, cancel-in-progress: false}
+jobs:
+  write:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: {node-version: 24}
+      - name: Is anything new?
+        id: new
+        run: |
+          mkdir -p "$RUNNER_TEMP/data" "$RUNNER_TEMP/notes"
+          git fetch -q --depth 1 origin data && git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/data"
+          if git fetch -q --depth 1 origin notes; then git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/notes"; fi
+          if node cloud/write.mjs "$RUNNER_TEMP/data" "$RUNNER_TEMP/notes/notes.json" check; then echo "work=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: Reuse the writing model
+        if: steps.new.outputs.work == 'yes'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/meridian-writer
+            cloud/cpu/node_modules
+          key: writer-00fe7986-${{ hashFiles('cloud/cpu/package-lock.json') }}
+      - name: Write the reviews
+        if: steps.new.outputs.work == 'yes'
+        env: {MERIDIAN_WRITE_SECONDS: '240'}
+        run: |
+          [ -d cloud/cpu/node_modules ] || npm ci --prefix cloud/cpu --ignore-scripts --omit=optional --no-audit --no-fund
+          M="$HOME/meridian-writer/model.gguf"; mkdir -p "$HOME/meridian-writer"
+          [ -f "$M" ] || curl -fsSL --retry 2 --max-time 400 'https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf' -o "$M"
+          echo "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4  $M" | sha256sum -c - || { rm -f "$M"; exit 1; }
+          MERIDIAN_WRITER="$M" node cloud/write.mjs "$RUNNER_TEMP/data" "$RUNNER_TEMP/notes/notes.json"
+      - name: Save to the notes branch
+        if: steps.new.outputs.work == 'yes'
+        env: {TOKEN: '${{ github.token }}'}
+        run: |
+          cd "$RUNNER_TEMP/notes" && rm -rf .git && git init -q && git add notes.json
+          C=$(git -c user.name=meridian-watcher -c user.email=actions@users.noreply.github.com commit-tree "$(git write-tree)" -m "Reviewed $(date -u +%FT%TZ)")
+          git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" "$C:refs/heads/notes"
