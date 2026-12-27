@@ -186,7 +186,8 @@ export function run({paper,prices,state,reports,pins,why=null,now=Date.now()}){
   if(!no&&sim.open.length+sim.waiting.length>=rules.maxOpen)no='The limit of '+rules.maxOpen+' open trades is reached.';
   if(!no){z=size(sim,pick.k,v.sigma,rules,pick.risk||rules.risk);if(z.size<200)no='Risk limits leave no room for another trade.'}
   const rec={id:s.id,at:now,stamp,title:s.title,url:safe(s.url),scene:s.x.scene,why:s.x.why,from:s.from,k:pick.k,dir:pick.dir,total:pick.total,parts:pick.parts,no,...(cause?{cause}:{}),...(pick.style?{style:pick.style,past:pick.past,weak:pick.weak}:{})};
-  b.log.unshift(rec);
+  // A story judged again on newer prices replaces its earlier skip, so the list shows each story once.
+  b.log=b.log.filter(l=>l.id!==s.id||!l.no);b.log.unshift(rec);
   if(!no){b.orders.push({id:s.id,at:now,k:pick.k,dir:pick.dir,size:z.size,stop:z.stop,...(!pick.style&&v.weekly?{hold:4}:{}),...(pick.style?{style:pick.style,target:pick.target,hold:pick.hold,past:pick.past,weak:pick.weak}:{}),title:s.title,url:safe(s.url),scene:s.x.scene,why:s.x.why,parts:pick.parts,seen:v.drivers.map(({name,move,corr,pull})=>({name,move,corr,pull})),facts:v.facts});sim=simulate(b.orders,S,b.start,now)}
  }
  // Leave early when a pinned story reverses.
