@@ -60,7 +60,7 @@ export async function write({view,notes,ai,now=()=>Date.now(),deadline=Infinity,
   }catch(e){log('FAILED '+r.title.slice(0,80)+': '+e.message);if(/abort/i.test(e.name+e.message))continue;throw e}
  }
  // The lead writes again when the top of the list or its reviews change.
- const top=priorities(view.reports,view.pins,view.why).filter(x=>x.level!=='Minor').slice(0,6),key=createHash('sha256').update(top.map(x=>x.id+(byId[x.id]?.at||'')).join('|')).digest('hex').slice(0,12);let lead=notes.lead||null;
+ const top=priorities(view.reports,view.pins,view.why).filter(x=>x.level!=='Minor').slice(0,6),key=createHash('sha256').update('lead-2|'+top.map(x=>x.id+(byId[x.id]?.at||'')).join('|')).digest('hex').slice(0,12);let lead=notes.lead||null;
  if(top.length&&(lead?.v!==key||now()-lead.at>2*hour)){ // Always, even when the managers used up the time.
   const input=top.map((x,i)=>{const r=live.get(x.id),n=byId[x.id];return (i+1)+'. '+x.title+(r?' ('+(names.get(r.track)||r.track)+' manager, first reported '+ago(age({...r,ends:0}))+')':' (pattern the team is tracking)')+'\n   '+(n?.text||r?.text||x.why)+(n?.unknown?' Open question: '+n.unknown:'')}).join('\n')+'\n\nLinks found so far:\n'+(view.ties.filter(t=>top.some(x=>x.id===t.a)&&top.some(x=>x.id===t.b)).slice(0,5).map(t=>'- '+live.get(t.a)?.title+' + '+live.get(t.b)?.title+': '+t.why).join('\n')||'- none');
   const out=await checked(ai,leadPrompt,input,['brief','watch'],{maxTokens:340,min:80,tries:3,extra:'linked to'});
