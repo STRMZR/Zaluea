@@ -64,8 +64,8 @@ export async function gdelt(s,download,covered,now=Date.now(),store=()=>{}){
  s.from??=files[0];
  let pool=(s.pool||[]).filter(r=>now-r.at<12*60*min&&classify(r.t)===r.role),bad='';
  for(const k of files){tried[k]=now;try{const f=readFile(await download(base+k+'.gkg.csv.zip'),stampTime(k));pool.push(...f.rows);store(f.index);s.read=f.total;done.add(k);s.latest=now}catch(e){if(!/HTTP 404/.test(e.message))bad=(e.cause?.code||e.message)+' for '+k}}
- // Two older files a run until the past week is covered. A missing one is skipped.
- for(const k of backlog(s,now).splice(0,2))try{store(readFile(await download(base+k+'.gkg.csv.zip'),stampTime(k)).index)}catch{}
+ // Four older files a run until the past week is covered. A missing one is skipped.
+ for(const k of backlog(s,now).splice(0,4))try{store(readFile(await download(base+k+'.gkg.csv.zip'),stampTime(k)).index)}catch{}
  s.done=[...done].sort().slice(-14);s.tried=tried;s.pool=pool.sort((a,b)=>a.at-b.at).slice(-3000);
  const out=stories(s.pool,s.value||[],covered,now);
  if(bad)throw Error(bad);if(s.latest?now-s.latest>2*60*min:Object.keys(tried).length>=8)throw Error('No new GDELT file for 2 hours');

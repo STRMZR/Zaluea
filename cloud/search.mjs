@@ -8,9 +8,13 @@ import {tidy} from './gdelt.mjs';
 import {load as loadNews} from './news.mjs';
 const hour=36e5,day=24*hour,agent='MeridianPersonal/1.0';
 const subject={'prices:oil':['"oil prices"','oil|crude|brent'],'prices:PROPANE':['"propane prices"','propane'],'prices:NATGAS':['"natural gas prices"','natural gas|gas price'],'prices:METALS':['("copper prices" OR "metal prices" OR "iron ore prices")','copper|metal|iron ore'],'prices:FOOD':['("wheat prices" OR "corn prices" OR "grain prices" OR "soybean prices")','wheat|corn|grain|soy'],'prices:WOOD':['"lumber prices"','lumber'],'prices:TREASURY':['"Treasury yields"','treasur|yields'],'prices:USD':['"US dollar"','dollar']};
+// A reason for airport delays must be about delays at that same place. A headline about Beirut says nothing about Florida.
+const trouble='delay|cancel|disrupt|rerout|divert|ground(?:ed| stop)|held|suspend|clos(?:e|ed|ure)|chaos|backed up',cities={Florida:'miami|orlando|tampa|fort lauderdale|palm beach|fort myers|naples|jacksonville','Colorado':'aspen|vail|telluride|denver|steamboat','New York':'jfk|laguardia|newark|teterboro','Northern California':'san francisco|oakland|san jose|sacramento','Southern California':'los angeles|lax|burbank|san diego|orange county',Texas:'dallas|houston|austin',Washington:'dulles|reagan national|baltimore|bwi',Chicago:"o'?hare|midway"};
+const nearby=(place,members)=>[place,cities[place],...(members||[]).map(m=>String(m.name||'').split(',')[0])].filter(x=>x&&x.length>3).map(x=>x===cities[place]?x:x.replace(/[^\w ]/g,'.')).join('|');
+export const fits=(t,q)=>[q.must,q.near,q.also].every(x=>!x||new RegExp('\\b(?:'+x+')','i').test(t));
 // What to ask, and which words a useful headline must contain.
 export function question(p,now=Date.now()){
- if(p.kind==='airports'){const place=p.id.slice(9).replace(/^the /,'').replace(/ (?:area|ski country)$/,'');return {q:'"'+place+'" (airport OR airports OR flights) (delays OR delayed OR disruption)',must:'airport|flight|travel|faa|airline',from:now-2*day,to:now}}
+ if(p.kind==='airports'){const place=p.id.slice(9).replace(/^the /,'').replace(/ (?:area|ski country)$/,'');return {q:'"'+place+'" (airport OR airports OR flights) (delays OR delayed OR disruption)',must:'airport|flight|faa|airline|air travel',near:nearby(place,p.members),also:trouble,from:now-2*day,to:now}}
  if(p.kind!=='prices')return null;const k=p.id.slice(7),name=book[k]?.name,[q,must]=subject[p.id]||(name?['"'+name+'"',name.split(' ').at(-1).toLowerCase()]:[]);if(!q)return null;
  const end=Date.parse((p.asof||new Date(now).toISOString().slice(0,10))+'T23:59:00Z'),up=!/fell/.test(p.title);
  // Only the week of the move and the day after it, so the search cannot blame something that came later.
@@ -21,9 +25,9 @@ const reasons=[['Threat to Middle East supply or shipping',/\b(?:iran|houthi|hor
  ['The move in oil',/\b(?:oil|crude)\b/i],['News from the country itself',/\b(?:central bank|rates?|inflation|election|government|politic\w+|deficit|debt|intervention|president|minister|budget)\b/i],['Metal supply or demand news',/\b(?:mines?|smelters?|supply|china|demand|tariffs?|strike)\b/i],['Harvest or export news',/\b(?:harvest|crop|drought|rain|weather|export\w*|supply)\b/i],['News about the economy',/\b(?:fed|inflation|jobs|payrolls|growth|rates?|data)\b/i]];
 const because=/\b(?:as|after|amid|due to|because of|following|over|on)\s+((?!monday|tuesday|wednesday|thursday|friday|saturday|sunday|track|course|the day|record highs?\b)[a-z0-9$'"“‘].{7,110})$/i;
 // Headlines usually say why: "Oil jumps as tanker is seized". Only the part after "as", "after" or "amid" counts as a reason.
-export function explain(found,p,must){
- const by={},re=new RegExp(must,'i'),names=new Set(p.causes.map(c=>c.name));let gave=0;
- for(const a of found){if(!re.test(a.title))continue;const why=a.title.match(because)?.[1];if(!why||/\b(?:may|might|could|analysts? say|what to know)\b/i.test(why))continue;const hit=reasons.find(([n,r])=>names.has(n)&&r.test(why)),k=hit?.[0]||'Another reason given in the press';gave++;(by[k]??=[]).push({title:tidy(a.title).slice(0,180),url:a.url,domain:a.domain,at:a.at})}
+export function explain(found,p,must,q={must}){
+ const by={},names=new Set(p.causes.map(c=>c.name));let gave=0;found=found.filter(a=>fits(a.title,q));
+ for(const a of found){const why=a.title.match(because)?.[1];if(!why||/\b(?:may|might|could|analysts? say|what to know)\b/i.test(why))continue;const hit=reasons.find(([n,r])=>names.has(n)&&r.test(why)),k=hit?.[0]||'Another reason given in the press';gave++;(by[k]??=[]).push({title:tidy(a.title).slice(0,180),url:a.url,domain:a.domain,at:a.at})}
  const out=Object.entries(by).map(([cause,l])=>({cause,outlets:new Set(l.map(x=>x.domain)).size,top:l[0]})).sort((a,b)=>b.outlets-a.outlets);
  return {read:found.length,gave,causes:out.filter(x=>x.cause!=='Another reason given in the press'||x.outlets>=2).slice(0,5)};
 }
@@ -47,12 +51,12 @@ export async function openPage(url,must,get=get0){
 export async function run({why,events,old,index=()=>[],now=Date.now(),get=get0,far=u=>fetch(u,{signal:AbortSignal.timeout(45000),headers:{'User-Agent':agent}})}){
  const done=Object.fromEntries(Object.entries(old?.done||{}).filter(([,d])=>now-d.tried<4*day)),api={...(old?.api||{})},log=[],jobs=plan(why,events,done,now);
  for(const j of jobs){
-  const re=j.must&&new RegExp(j.must,'i'),up=/(?:rise|rose|surg|jump|climb|gain|soar|rall|high|up\b)/i,down=/(?:fall|fell|drop|slid|tumbl|slump|plung|sink|low|down\b)/i,own=index(j.from,j.to).filter(a=>j.kind==='event'?overlap(a.title,j.e.title).n>=2:re.test(a.title)&&(j.up==null||(j.up?up:down).test(a.title)));
+  const up=/(?:rise|rose|surg|jump|climb|gain|soar|rall|high|up\b)/i,down=/(?:fall|fell|drop|slid|tumbl|slump|plung|sink|low|down\b)/i,own=index(j.from,j.to).filter(a=>j.kind==='event'?overlap(a.title,j.e.title).n>=2:fits(a.title,j)&&(j.up==null||(j.up?up:down).test(a.title)));
   let found=own,wide=false;
   if(!(api.next>now)&&!wide)try{const r=await far(newsURL(j.q,j)),b=await r.text();if(r.status===429)throw Error('Asked to slow down');found=[...own,...articles(b).filter(a=>!own.some(o=>o.title===a.title))];wide=true;api.fails=0;api.error=null;api.at=Date.now();api.next=now+6e4}
   catch(e){api.fails=(api.fails||0)+1;api.error=String(e.cause?.code||e.message).slice(0,120);api.next=now+Math.min(6*hour,15*6e4*2**Math.min(5,api.fails))}
   const base={kind:j.kind,q:j.q,at:Date.now(),tried:now,wide};
-  if(j.kind==='why'){const x=explain(found,j.p,j.must);for(const c of x.causes.slice(0,2)){try{const page=c.top.url&&await openPage(c.top.url,j.must,get);if(page){c.quote=page;break}}catch{}}done[j.id]={...base,...x};log.push(j.p.title+': '+x.read+' headlines, '+x.gave+' give a reason'+(x.causes.some(c=>c.quote)?', one page opened':''))}
+  if(j.kind==='why'){const x=explain(found,j.p,j.must,j);for(const c of x.causes.slice(0,2)){try{const page=c.top.url&&await openPage(c.top.url,j.must,get);if(page){c.quote=page;break}}catch{}}done[j.id]={...base,...x};log.push(j.p.title+': '+x.read+' headlines, '+x.gave+' give a reason'+(x.causes.some(c=>c.quote)?', one page opened':''))}
   else{const x=confirm(found,j.e.title);done[j.id]={...base,read:found.length,...x};log.push(j.e.title.slice(0,60)+': '+x.outlets+' outlets'+(x.denial?', one denial':''))}
  }
  return {out:{at:now,api,done},log};
