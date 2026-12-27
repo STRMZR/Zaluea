@@ -41,7 +41,7 @@ export async function checked(ai,system,input,fields,{extra='',count=6,maxTokens
   return !m||!here.has(m.toLowerCase())&&!low.includes(m.toLowerCase().slice(0,5))&&!named(m).some(n=>here.has(n.name.toLowerCase()))}),...(judge?[...t.matchAll(puff)].map(m=>m[0].toLowerCase()).filter(w=>!low.includes(w)).map(w=>'judgement "'+w+'"'):[])];
  for(let i=0;i<tries;i++){
   const out=await ai.ask(system,input+(bad.length?'\n\nYour last draft used things that the material does not say: '+[...new Set(bad)].join(', ')+'. Write it again without those words or claims.':''),S(fields),{maxTokens,temperature:i?.1:.3}),r={};bad=[];
-  for(const k of fields){const main=k===fields[0],kept=one(out?.[k]).split(/(?<=[.!?]) (?=[A-Z“"])/).filter(t=>{const w=wrong(t,main);bad.push(...w);return !w.length});r[k]=kept.join(' ');if(main&&r[k].length<min){bad.push('too short');r[k]=''}}
+  for(const k of fields){const main=k===fields[0],kept=one(out?.[k]).split(/(?<=[.!?]) (?=[A-Z“"])/).filter(t=>{const w=wrong(t,main);bad.push(...w);return !w.length}),opening=one(out?.[k]).split(/(?<=[.!?]) (?=[A-Z“"])/)[0];r[k]=kept.join(' ');if(main)r.beheaded=kept[0]!==opening;if(main&&r[k].length<min){bad.push('too short');r[k]=''}}
   if(r[fields[0]])return {...r,...(bad.length?{cut:[...new Set(bad)]}:{})};
  }
  return {rejected:[...new Set(bad)]};
@@ -64,7 +64,10 @@ export async function write({view,notes,ai,now=()=>Date.now(),deadline=Infinity,
  if(top.length&&(lead?.v!==key||now()-lead.at>2*hour)){ // Always, even when the managers used up the time.
   const input=top.map((x,i)=>{const r=live.get(x.id),n=byId[x.id];return (i+1)+'. '+x.title+(r?' ('+(names.get(r.track)||r.track)+' manager, first reported '+ago(age({...r,ends:0}))+')':' (pattern the team is tracking)')+'\n   '+(n?.text||r?.text||x.why)+(n?.unknown?' Open question: '+n.unknown:'')}).join('\n')+'\n\nLinks found so far:\n'+(view.ties.filter(t=>top.some(x=>x.id===t.a)&&top.some(x=>x.id===t.b)).slice(0,5).map(t=>'- '+live.get(t.a)?.title+' + '+live.get(t.b)?.title+': '+t.why).join('\n')||'- none');
   const out=await checked(ai,leadPrompt,input,['brief','watch'],{maxTokens:340,min:80,tries:3,extra:'linked to'});
-  if(out.rejected)log('LEAD REJECTED '+out.rejected.join(', '));else{lead={v:key,at:now(),text:out.brief,watch:out.watch,ids:top.map(x=>x.id)};log('LEAD'+(out.cut?' [cut: '+out.cut.join(', ')+']':'')+'\n   > '+lead.text+'\n   ? '+lead.watch)}
+  if(out.rejected)log('LEAD REJECTED '+out.rejected.join(', '));else{
+   // The top story must never be missing. If the lead's opening failed the check, the manager's own checked words open the briefing.
+   const n=byId[top[0].id],open=out.beheaded&&n?.text?n.text.split(/(?<=[.!?]) (?=[A-Z“"])/)[0]:'';
+   lead={v:key,at:now(),text:(open&&!out.brief.includes(open)?open+' ':'')+out.brief,watch:out.watch,ids:top.map(x=>x.id)};log('LEAD'+(out.cut?' [cut: '+out.cut.join(', ')+']':'')+'\n   > '+lead.text+'\n   ? '+lead.watch)}
  }
  return {at:now(),byId,lead,done,rejected,left:todo.length-done-rejected};
 }
