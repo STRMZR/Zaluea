@@ -1,5 +1,6 @@
 // Turns coded notices into plain sentences with fixed rules. No model. Every fact comes from a parsed field, and source wording is quoted as written.
 import {matters} from './read.mjs';
+import {weigh} from './macro.mjs';
 const city={ATL:'Atlanta',BOS:'Boston',BWI:'Baltimore',CLT:'Charlotte',DCA:'Washington Reagan',DEN:'Denver',DFW:'Dallas-Fort Worth',DTW:'Detroit',EWR:'Newark',FLL:'Fort Lauderdale',HNL:'Honolulu',IAD:'Washington Dulles',IAH:'Houston Intercontinental',JFK:'New York JFK',LAS:'Las Vegas',LAX:'Los Angeles',LGA:'New York LaGuardia',MCO:'Orlando',MDW:'Chicago Midway',MIA:'Miami',MSP:'Minneapolis',ORD:"Chicago O'Hare",PBI:'West Palm Beach',PHL:'Philadelphia',PHX:'Phoenix',RSW:'Fort Myers',SAN:'San Diego',SEA:'Seattle',SFO:'San Francisco',SLC:'Salt Lake City',TEB:'Teterboro, New Jersey',TPA:'Tampa',APF:'Naples, Florida',SUA:'Stuart, Florida',ASE:'Aspen, Colorado',EGE:'Eagle-Vail, Colorado',TEX:'Telluride, Colorado',RIL:'Rifle, Colorado',HDN:'Steamboat Springs, Colorado',FMY:'Fort Myers Page Field',HPN:'White Plains, New York',OPF:'Miami-Opa Locka',BNA:'Nashville',MSY:'New Orleans',AUS:'Austin',HOU:'Houston Hobby',DAL:'Dallas Love Field',RDU:'Raleigh-Durham',PIT:'Pittsburgh',CLE:'Cleveland',STL:'St. Louis',MCI:'Kansas City',PDX:'Portland, Oregon',OAK:'Oakland',SJC:'San Jose',SMF:'Sacramento',SNA:'Orange County',BUR:'Burbank',JAX:'Jacksonville',SJU:'San Juan',BDL:'Hartford'};
 const center={ZAB:'Albuquerque',ZAN:'Anchorage',ZAU:'Chicago',ZBW:'Boston',ZDC:'Washington',ZDV:'Denver',ZFW:'Fort Worth',ZHN:'Honolulu',ZHU:'Houston',ZID:'Indianapolis',ZJX:'Jacksonville',ZKC:'Kansas City',ZLA:'Los Angeles',ZLC:'Salt Lake City',ZMA:'Miami',ZME:'Memphis',ZMP:'Minneapolis',ZNY:'New York',ZOA:'Oakland',ZOB:'Cleveland',ZSE:'Seattle',ZSU:'San Juan',ZTL:'Atlanta',CZY:'Toronto',CZU:'Montreal',CZE:'Edmonton',CZV:'Vancouver',CZW:'Winnipeg',CZM:'Moncton'};
 const word={SATS:'nearby airports',FL:'Florida',NE:'the Northeast',TX:'Texas',NY:'New York',DC:'Washington',GA:'private aircraft',PROPS:'(propeller)',NYSATS:'New York area smaller airports',BCT:'Boca Raton',CAPS:'altitude limits',TTZP:'Trinidad area',FLORIDA:'Florida',CARIBBEAN:'Caribbean',MIDWEST:'Midwest',NORTHEAST:'the Northeast',LAKE:'Lake',ERIE:'Erie',GULF:'Gulf',TPA:'Tampa'};
@@ -47,7 +48,8 @@ export function plain(r){
  if(a?.basis==='summary')return {headline:t,stop:matters(t,[a.quote]),text:'From the publisher\'s own summary, not the full article: “'+a.quote.replace(/[“”]/g,'"')+'”'};
  if(a&&a.tries>=3)return {headline:t,text:'Headline only. The article could not be read automatically.'};
  if(/ coverage$/.test(r.role))return {headline:t,text:m+' Several outlets can still be repeating one original report, so this means widely reported, not confirmed.'};
- if(r.role==='Central bank')return {headline:t,text:'The Federal Reserve published this. Open the source for the decision itself.'};
+ if(r.role==='Central bank')return {headline:t,text:(m||'Published by the Federal Reserve.')+' Open the source for the decision itself.'};
+ if(['Regional press','Official statements','Sanctions and export controls','Company data','Canal notices'].includes(r.role))return {headline:t,text:m+(r.role==='Regional press'?' This is one publisher\'s account, and only the headline was read.':'')};
  if(['World news','Maritime press','Executive statements','Transport releases'].includes(r.role)&&!m)return {headline:t,text:'Headline only. The watcher has not read the article.'};
  return {headline:t,text:said||t};
 }
@@ -64,6 +66,6 @@ export function present(reports,items){
    talk.push({from:'lead',to:r.track,q:'I want “'+r.title.slice(0,110)+'” read in full. What stands out?',a:'“'+a.quote+'”',at:a.at,done:a.at+1},{from:'lead',to:r.track,q:'I read it too. Does it say '+a.ask+'?',a:a.reply?'Yes: “'+a.reply+'”':a.open?'It touches on that. Open the source for the wording.':'I found nothing on that in the article.',at:a.at+2,done:a.at+3});
    review='Read in full by the manager and the lead.'+(a.reply?' On '+a.ask+': “'+a.reply+'”':'')+' This is one publisher\'s account.';
   }
-  return {...r,review,headline:p.headline.slice(0,140),text:p.text.slice(0,900),...(p.where?{place:p.where}:{}),delay:p.delay,level:urgent(r,p)?'important':'routine',links,talk:talk.map(m=>({url:r.url,...m,ref:r.id,at:m.at||r.at,done:m.done||r.at+1}))};
+  return {...r,review,headline:p.headline.slice(0,140),text:p.text.slice(0,900),...(p.where?{place:p.where}:{}),delay:p.delay,level:urgent(r,p)?'important':'routine',impact:weigh({...r,delay:p.delay||p.status}),links,talk:talk.map(m=>({url:r.url,...m,ref:r.id,at:m.at||r.at,done:m.done||r.at+1}))};
  });
 }

@@ -10,8 +10,9 @@ export function distance(a,b){
 // Each tracked thing has one manager. Specialists are rule filters that feed it.
 export const tracks=[
  ['airspace','Airspace notices',['FAA routing','Aviation coverage']],['airports','Airport delays',['Airport disruptions']],['flights','Flights',['Flight samples']],
- ['vessels','Vessels',['Coastal AIS','Maritime press','Shipping coverage']],['chokepoints','Tanker chokepoints',['Tanker transits']],['petroleum','US petroleum',['Crude stocks','Reserve stocks','Refined products','Energy coverage']],
- ['hazards','Storms and disasters',['Cyclones','Disaster alerts']],['policy','Government and world news',['FAA rulemaking','Transport releases','Executive statements','World news','Central bank']]
+ ['vessels','Vessels',['Coastal AIS','Maritime press','Shipping coverage','Canal notices']],['chokepoints','Tanker chokepoints',['Tanker transits']],['petroleum','US petroleum',['Crude stocks','Reserve stocks','Refined products','Energy coverage']],
+ ['hazards','Storms and disasters',['Cyclones','Disaster alerts']],['security','Security and conflict',['Security coverage']],['policy','Government and trade rules',['FAA rulemaking','Transport releases','Executive statements','World news','Sanctions and export controls','Trade coverage','Regional press']],
+ ['metals','Metals and mining',['Metals coverage']],['food','Food and farming',['Food coverage']],['economy','Central banks and economies',['Central bank','Official statements','Economy coverage']],['industry','Chips and industry',['Company data','Industry coverage']]
 ].map(([id,name,roles])=>({id,name,roles}));
 export const cleanTrack=s=>String(s||'').replace(/[^\p{L}\p{N} .-]/gu,'').replace(/\s+/g,' ').trim().slice(0,40);
 export const trackId=name=>'my-'+digest(name.toLowerCase());
@@ -76,7 +77,8 @@ export function compile(state,now=Date.now()){
   }
  }
  for(const x of read('gdelt'))if(recent(x.at,now,3*24*hour))add(x.role,'world-'+digest(x.url+x.title),x.title,x.at,x.url,significant.test(x.title)?1:0,{source:'gdelt',description:'Reported by '+x.outlets+' outlets in their own words when first listed: '+x.sites.join(', ')+(x.count>x.sites.length?' and '+(x.count-x.sites.length)+' more':'')+'.'});
- for(const key of ['fed','fedrules'])for(const x of read(key))if(recent(x.at,now,3*24*hour))add('Central bank','fed-'+digest(x.url+x.title),x.title,x.at,x.url,/FOMC statement|emergency|unscheduled|intermeeting/i.test(x.title)?2:1,{source:key});
+ for(const [key,x] of Object.entries(s).filter(([,v])=>v.macro).flatMap(([k,v])=>(Array.isArray(v.value)?v.value:[]).map(x=>[k,x])))if(recent(x.at,now,3*24*hour))add(s[key].macro.role,key+'-'+digest((x.url||'')+x.title),x.title,x.at,x.url,1,{source:key,description:[x.summary,s[key].macro.from].filter(Boolean).join(' '),home:s[key].macro.home,homeSize:s[key].macro.size});
+ for(const key of ['fed','fedrules'])for(const x of read(key))if(recent(x.at,now,3*24*hour))add('Central bank','fed-'+digest(x.url+x.title),x.title,x.at,x.url,/FOMC statement|emergency|unscheduled|intermeeting/i.test(x.title)?2:1,{source:key,description:'Published by the Federal Reserve.',home:'United States',homeSize:3});
  const geo=[['South Florida',/\b(?:K?MIA|FLL|Miami|Fort Lauderdale|South Florida)\b/i],['Houston',/\b(?:K?IAH|Houston)\b/i],['Los Angeles',/\b(?:K?LAX|Los Angeles)\b/i],['Panama',/\bPanama\b/i],['Singapore',/\bSingapore\b/i],['Suez',/\bSuez\b/i],['Hormuz',/\bHormuz\b/i],['Dubai',/\b(?:Dubai|DXB)\b/i],['Baltic',/\b(?:Helsinki|Finland|Baltic)\b/i]];
  facts.sort((a,b)=>b.priority-a.priority||b.at-a.at);
  for(const [place,pattern] of geo){

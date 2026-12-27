@@ -1,6 +1,7 @@
 // GDELT's 15-minute world news files, cut down to transport and energy stories that several outlets wrote up separately. AGPL-3.0-only.
 // Data: The GDELT Project, https://www.gdeltproject.org/
 import {inflateRawSync} from 'node:zlib';
+import {macroRole,outletsNeeded} from './macro.mjs';
 const min=60000,base='https://data.gdeltproject.org/gdeltv2/';
 export const stampTime=s=>Date.UTC(+s.slice(0,4),s.slice(4,6)-1,+s.slice(6,8),+s.slice(8,10),+s.slice(10,12)),timeStamp=t=>new Date(t).toISOString().replace(/\D/g,'').slice(0,14);
 const kinds=[
@@ -20,7 +21,7 @@ export function alike(a,b){const x=words(a),y=words(b);let n=0;for(const w of x)
 const same=(a,b)=>{const x=words(a),y=words(b);let n=0;for(const w of x)if(y.has(w))n++;return n/(x.size+y.size-n||1)>=.65};
 const plainTitle=t=>[...words(t)].sort().join(' ');
 const site=d=>{const p=String(d).toLowerCase().replace(/^www\./,'').split('.');return p.slice(-(p.length>2&&p.at(-2).length<=3?3:2)).join('.')};
-export function classify(t){if(t.length<25||t.length>240||noise.test(t)||!event.test(t))return null;return kinds.find(([,re])=>re.test(t))?.[0]||null}
+export function classify(t){if(t.length<25||t.length>240||noise.test(t))return null;return event.test(t)&&kinds.find(([,re])=>re.test(t))?.[0]||macroRole(t)}
 // One zip entry -> article rows that pass the topic filter.
 export function readFile(buf,at){
  if(buf.readUInt32LE(0)!==0x04034b50)throw Error('Unexpected GDELT file');
@@ -33,7 +34,7 @@ export function readFile(buf,at){
  if(!total)throw Error('Empty GDELT file');return {rows:out,total};
 }
 // A story counts when at least two outlets wrote their own headline. The same headline on many sites is one copy.
-export function stories(pool,old=[],covered=[],now=Date.now(),perDay=14,perRun=3){
+export function stories(pool,old=[],covered=[],now=Date.now(),perDay=44,perRun=6,perRole=6){
  const out=old.filter(s=>now-s.at<3*864e5&&classify(s.title)===s.role),groups=[];
  for(const r of [...pool].sort((a,b)=>a.at-b.at)){const g=groups.find(g=>g.role===r.role&&g.rows.some(x=>alike(x.t,r.t)));g?g.rows.push(r):groups.push({role:r.role,rows:[r]})}
  const fresh=[];
@@ -41,12 +42,14 @@ export function stories(pool,old=[],covered=[],now=Date.now(),perDay=14,perRun=3
   const byWording=new Map();for(const r of g.rows)if(!byWording.has(plainTitle(r.t)))byWording.set(plainTitle(r.t),r);
   const own=[];for(const r of byWording.values())if(!own.some(o=>o.d===r.d||same(o.t,r.t)))own.push(r);
   const sites=[...new Set(g.rows.map(r=>r.d))];
-  if(own.length<2||covered.some(t=>g.rows.some(r=>alike(t,r.t)))||out.some(s=>g.rows.some(r=>alike(s.title,r.t))))continue;
+  if(own.length<(outletsNeeded[g.role]||2)||covered.some(t=>g.rows.some(r=>alike(t,r.t)))||out.some(s=>g.rows.some(r=>alike(s.title,r.t))))continue;
   const best=[...g.rows].sort((a,b)=>(known.includes(b.d)-known.includes(a.d))||a.at-b.at)[0];
   fresh.push({title:best.t,url:best.u,at:g.rows[0].at,role:g.role,outlets:own.length,sites:sites.sort((a,b)=>known.includes(b)-known.includes(a)).slice(0,5),count:sites.length});
  }
  const room=Math.min(perRun,perDay-out.filter(s=>now-s.at<864e5).length);
- return [...out,...fresh.sort((a,b)=>b.outlets-a.outlets||b.count-a.count).slice(0,Math.max(0,room))].sort((a,b)=>b.at-a.at);
+ // Each subject has its own daily share, so one war or one market cannot crowd out the rest.
+ const used={};for(const s of out)if(now-s.at<864e5)used[s.role]=(used[s.role]||0)+1;
+ return [...out,...fresh.sort((a,b)=>b.outlets-a.outlets||b.count-a.count).filter(s=>(used[s.role]=(used[s.role]||0)+1)<=perRole).slice(0,Math.max(0,room))].sort((a,b)=>b.at-a.at);
 }
 // Files are named by the clock, every 15 minutes. A new one can be missing for up to an hour, so it is tried again every 12 minutes for 2 hours, then skipped.
 export function gdeltFiles(s,now=Date.now()){
@@ -60,7 +63,7 @@ export async function gdelt(s,download,covered,now=Date.now()){
  s.from??=files[0];
  let pool=(s.pool||[]).filter(r=>now-r.at<12*60*min&&classify(r.t)===r.role),bad='';
  for(const k of files){tried[k]=now;try{const f=readFile(await download(base+k+'.gkg.csv.zip'),stampTime(k));pool.push(...f.rows);s.read=f.total;done.add(k);s.latest=now}catch(e){if(!/HTTP 404/.test(e.message))bad=(e.cause?.code||e.message)+' for '+k}}
- s.done=[...done].sort().slice(-14);s.tried=tried;s.pool=pool.sort((a,b)=>a.at-b.at).slice(-1500);
+ s.done=[...done].sort().slice(-14);s.tried=tried;s.pool=pool.sort((a,b)=>a.at-b.at).slice(-3000);
  const out=stories(s.pool,s.value||[],covered,now);
  if(bad)throw Error(bad);if(s.latest?now-s.latest>2*60*min:Object.keys(tried).length>=8)throw Error('No new GDELT file for 2 hours');
  return out;

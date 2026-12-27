@@ -2,16 +2,12 @@
 import {eligible,safeURL} from '../hosted/data.mjs';
 import {matters} from './read.mjs';
 import {classify} from './gdelt.mjs';
-const day=864e5,news=new Set(['World news','Maritime press','Executive statements','Transport releases','Shipping coverage','Energy coverage','Aviation coverage']),alerts=new Set(['Disaster alerts','Cyclones']);
+import {N} from './world.mjs';
+import {weigh} from './macro.mjs';
+const day=864e5,news=new Set(['World news','Maritime press','Executive statements','Transport releases','Shipping coverage','Energy coverage','Aviation coverage','Security coverage','Metals coverage','Food coverage','Economy coverage','Trade coverage','Industry coverage','Central bank','Regional press','Canal notices']),alerts=new Set(['Disaster alerts','Cyclones']);
 // Names that can tie two stories together, with one fixed point each. A pin sits at country or sea level, never at a guessed spot.
-const N=[['South Korea',/South Korea|Korean-flagged|\bKorea Coast Guard|\bBusan\b/,36,127.8],['North Korea',/North Korea|Pyongyang/,40,127],['Japan',/\bJapan|Tokyo\b/,36.5,138],['Taiwan',/\bTaiwan/,23.7,121],['China',/\bChina|\bChinese|Beijing/,35,104],['Philippines',/Philippine|Manila/,12.9,121.8],['Indonesia',/Indonesia/,-2.5,118],['Malacca Strait',/Malacca/,2.5,101.5],['Singapore',/Singapore/,1.35,103.8],['India',/\bIndian?\b(?! Ocean)/,22,79],['Bangladesh',/Bangladesh/,23.7,90.3],['Pakistan',/Pakistan/,30,69.5],['Australia',/Australia/,-25,134],
- ['Strait of Hormuz',/Hormuz/,26.6,56.3],['Red Sea',/Red Sea|Bab.el.Mandeb/,18,40],['Suez Canal',/\bSuez/,30.5,32.3],['Panama Canal',/Panama/,9.1,-79.7],['Black Sea',/Black Sea|Bosphorus/,43.4,34],['Baltic Sea',/\bBaltic/,58,20],
- ['Houthis',/Houthi/,15.4,44.2],['Hezbollah',/Hezbollah/,33.9,35.5],['Hamas',/\bHamas\b/,31.4,34.4],['Yemen',/Yemen/,15.4,44.2],['Lebanon',/Leban|Beirut/,33.9,35.5],['Israel',/\bIsrael/,31.5,34.9],['Gaza',/\bGaza/,31.4,34.4],['Iran',/\bIran/,32.5,53.7],['Iraq',/\bIraq/,33,44],['Syria',/\bSyria/,35,38.5],['Saudi Arabia',/Saudi|Jizan/,24,45],['Turkey',/\bTurkey\b|Turkish|Türkiye/,39,35],['Qatar',/\bQatar/,25.3,51.2],['UAE',/\bUAE\b|Emirates|Dubai/,24.3,54.3],
- ['Ukraine',/Ukrain|Zelensky|Kyiv|Odesa/,49,32],['Russia',/Russia|Kremlin|Moscow/,56,38],['Finland',/Finland|Finnish/,62,26],['Poland',/\bPoland|\bPolish\b/,52,19],['Germany',/German/,51,10],['UK',/\bUK\b|Britain|British/,53,-1.5],['France',/\bFrance\b|\bFrench\b/,46.5,2.5],['Italy',/\bItal(?:y|ian)/,42.8,12.5],['Greece',/\bGree(?:ce|k)\b/,39,22],['Norway',/Norw/,61,9],['Spain',/\bSpain|Spanish/,40,-3.7],
- ['Nigeria',/Nigeria(?!n?\s*border)/,9,8],['Somalia',/Somali/,5,46],['DR Congo',/Congo/,-3,23.5],['Egypt',/\bEgypt/,27,30],['Libya',/\bLibya/,27,17],['Sudan',/\bSudan/,15,30],['South Africa',/South Africa/,-29,24],
- ['Venezuela',/Venezuel/,7,-66],['Cuba',/\bCuban?\b/,21.7,-79],['Mexico',/\bMexic/,23.6,-102],['Ecuador',/Ecuador/,-1.5,-78.5],['Brazil',/\bBrazil/,-10,-52],['Argentina',/Argentin/,-34,-64],['Canada',/\bCanad/,56,-106],['United States',/\bUS\b|\bU\.S\.|United States|American\b/,39.8,-98.6]];
 const broad=new Set(['United States','China','UK','India']),groups=new Set(['Houthis','Hezbollah','Hamas','Strait of Hormuz','Red Sea','Suez Canal','Panama Canal']);
-const S=[['ships',/\b(?:tankers?|ships?|vessels?|seafarers?|ferry|ferries|cargo|maritime|coast guard|shipping|ports?|canal|strait)\b/i],['aviation',/\b(?:airports?|airspace|airlines?|flights?|aircraft|travel)\b/i],['energy',/\b(?:oil|crude|refiner\w+|pipelines?|LNG|diesel|fuel|gas|power grid|opec\+?)\b/i]];
+const S=[['ships',/\b(?:tankers?|ships?|vessels?|seafarers?|ferry|ferries|cargo|maritime|coast guard|shipping|ports?|canal|strait)\b/i],['aviation',/\b(?:airports?|airspace|airlines?|flights?|aircraft|travel)\b/i],['energy',/\b(?:oil|crude|refiner\w+|pipelines?|LNG|diesel|fuel|gas|power grid|opec\+?)\b/i],['security',/\b(?:NATO|troops|airspace|ceasefire|truce|peace (?:deal|talks)|invasion|military|nuclear)\b/i],['interest rates and money',/\b(?:central bank|interest rates?|inflation|default|currency|bank rate|FOMC|monetary policy)\b/i],['metals',/\b(?:copper|nickel|lithium|iron ore|alumin(?:i)?um|steel|rare[- ]earths?|uranium|mining|mines?)\b/i],['food',/\b(?:wheat|corn|rice|soy\w*|palm oil|coffee|cocoa|sugar|grains?|fertili[sz]ers?|crops?|harvest)\b/i],['trade',/\b(?:tariffs?|sanctions?|export (?:ban|controls?|curbs)|trade (?:deal|war|talks)|embargo)\b/i],['chips',/\b(?:semiconductors?|chips?|chipmakers?|TSMC|foundry)\b/i]];
 const K=[['labor action',/\b(?:walkout|union|workers? strike|dock strike)\b/i],['attack',/\b(?:strikes?|attack\w*|missiles?|drones?|bomb\w*|shell\w*|seiz\w*)\b/i],['accident',/\b(?:collid\w*|collision|capsiz\w*|sank|sinks?|sinking|aground|crash\w*|explosion|fire)\b/i],['severe weather',/\b(?:storms?|snow|flood\w*|hurricane|typhoon|cyclone|landslides?|quake|earthquake)\b/i],['unrest',/\b(?:protests?|unrest|riots?|blockade)\b/i],['closure',/\b(?:clos(?:ed|es|ure)|shut\w*|suspend\w*|halt\w*|outage)\b/i]];
 const label={'labor action':'labor action',attack:'attacks or seizures',accident:'accidents','severe weather':'severe weather',unrest:'unrest',closure:'closures'},home={Houthis:'Yemen',Hezbollah:'Lebanon',Hamas:'Gaza'};
 const words=r=>[r.title,r.article?.quote,r.article?.reply].filter(Boolean).join(' ');
@@ -29,7 +25,9 @@ export function relation(a,b){
  if(s.length&&k.length&&s[0]!=='energy')return {pattern:true,why:'Not the same story. Similar topic elsewhere: '+label[k[0]]+', '+s[0]+'.'};
  return null;
 }
-export function strength(r,links=0){
+// Macro weight decides ties and more: a small-market story needs far more behind it to be pinned.
+export function strength(r,links=0){const base=rawStrength(r,links),w=r.impact||weigh(r);return base?base+(w.level==='Major'?2:w.level==='Minor'?-2:0):0}
+function rawStrength(r,links=0){
  if(alerts.has(r.role))return r.priority>=2?3+Math.min(2,links):0;
  if(!news.has(r.role))return 0;
  const t=traits(r),core=t.subjects.length&&t.kinds.length;if(!core&&!(r.priority>=1&&links>=2&&t.names.length))return 0;

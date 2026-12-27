@@ -18,7 +18,20 @@ export const book={
  NATGAS:{name:'Natural gas (Henry Hub)',unit:'$/million Btu',drivers:{PROPANE:[1,'Shares supply and heating demand.'],HEATING:[1,'The rival heating fuel.'],WTI:[1,'Oil wells also produce gas, so this link can flip.']},stocks:{}},
  TREASURY:{name:'10-year US Treasury',unit:'index',drivers:{BRENT:[-1,'Dearer oil lifts inflation, which hurts bonds.'],USD:[-1,'Both react to interest rate expectations.'],SPX:[-1,'Money moves to bonds when stocks fall.']},stocks:{}},
  USD:{name:'US dollar (six-currency basket)',unit:'index',drivers:{TREASURY:[-1,'Higher US yields attract money into dollars.'],BRENT:[-1,'Oil and the dollar usually move opposite ways.'],SPX:[-1,'The dollar often gains when investors are nervous.']},stocks:{}}};
-const label=k=>book[k]?.name||{SPX:'S&P 500'}[k]||k;
+// Currencies, metals, food and wood. A currency's usual pulls are listed first and measured links decide how much they count.
+const cur=(name,unit,drivers)=>({name,unit,group:'Currencies',drivers,stocks:{}}),bonds=[1,'Falling US yields make other currencies more attractive.'],usd=[-1,'It is priced against the dollar.'],costs=[-1,'It buys most of its oil abroad.'],sells=[1,'It earns a lot from oil.'];
+Object.assign(book,{
+ EUR:cur('Euro','$/euro',{GBP:[1,'The two trade closely.'],TREASURY:bonds,NATGAS:[-1,'Europe imports much of its gas.']}),GBP:cur('British pound','$/pound',{EUR:[1,'The two trade closely.'],TREASURY:bonds}),
+ JPY:cur('Japanese yen','$/100 yen',{TREASURY:[1,'The yen gains when US yields fall.'],BRENT:costs}),CNY:cur('Chinese yuan','$/yuan',{USD:usd,KRW:[1,'Asian currencies tend to move together.']}),
+ KRW:cur('South Korean won','$/1,000 won',{USD:usd,CNY:[1,'China is its largest customer.'],BRENT:costs}),INR:cur('Indian rupee','$/100 rupees',{USD:usd,BRENT:costs}),IDR:cur('Indonesian rupiah','$/10,000 rupiah',{USD:usd,CNY:[1,'China buys much of its metal and coal.']}),
+ AUD:cur('Australian dollar','$/A$',{CNY:[1,'China buys most of its iron ore.'],EUR:[1,'Broad dollar moves.'],TREASURY:bonds}),CAD:cur('Canadian dollar','$/C$',{WTI:sells,AUD:[1,'Another commodity currency.']}),
+ BRL:cur('Brazilian real','$/real',{USD:usd,BRENT:sells,MXN:[1,'Latin American currencies often move together.']}),MXN:cur('Mexican peso','$/peso',{USD:usd,CAD:[1,'Both depend on US trade.'],WTI:sells}),ZAR:cur('South African rand','$/rand',{USD:usd,AUD:[1,'Both sell metals.']}),
+ TRY:cur('Turkish lira','$/lira',{USD:usd,BRENT:costs}),ILS:cur('Israeli shekel','$/shekel',{USD:usd,EUR:[1,'Broad dollar moves.']}),
+ METALS:{name:'Metals price index',unit:'index',group:'Metals and food',weekly:true,drivers:{USD:[-1,'Metals are priced in dollars.'],AUD:[1,'Australia is a top metal exporter.'],BRENT:[1,'Both follow world growth.'],CNY:[1,'China uses about half the world\'s metal.']},stocks:{}},
+ FOOD:{name:'Farm price index',unit:'index',group:'Metals and food',weekly:true,drivers:{USD:[-1,'Crops are priced in dollars.'],BRENT:[1,'Fuel, and crops turned into fuel.'],NATGAS:[1,'Gas is the main cost of fertilizer.'],BRL:[1,'A weak real pushes Brazilian farmers to sell more.']},stocks:{}},
+ WOOD:{name:'Wood price index',unit:'index',group:'Metals and food',weekly:true,drivers:{TREASURY:[1,'Lower rates help home building.'],CAD:[1,'Canada is the largest exporter.']},stocks:{}}});
+for(const [k,b] of Object.entries(book))b.group??=['TREASURY','USD'].includes(k)?'Dollar and bonds':'Energy';
+export const label=k=>book[k]?.name||{SPX:'S&P 500'}[k]||k;
 // Company groups are judged but never traded, because no free source without a signup allows their prices to be read automatically.
 const groups={
  'Tanker companies':{note:'Earn more when ships sail farther or are scarce. Fuel, interest and war-risk insurance eat into it.',parts:v=>[
@@ -28,7 +41,7 @@ const groups={
  'Oil producers':{note:'Earn the price of crude minus fairly fixed costs.',parts:v=>[['Crude price',v.z.WTI??null,'Most of their revenue.'],['US crude stocks',v.crude==null?null:-v.crude,'Falling stocks point to tight supply.'],['Natural gas price',v.z.NATGAS==null?null:.3*v.z.NATGAS,'Many wells sell both.'],['Dollar',v.z.USD==null?null:-.3*v.z.USD,'A stronger dollar weighs on oil.']]}};
 const days=o=>Object.keys(o||{}).sort();
 export const last=o=>{const d=days(o).at(-1);return d&&{d,v:o[d]}};
-function returns(o,to){const ds=days(o).filter(d=>!to||d<=to),r={};for(let i=1;i<ds.length;i++)if(Date.parse(ds[i])-Date.parse(ds[i-1])<=6*day)r[ds[i]]=Math.log(o[ds[i]]/o[ds[i-1]]);return r}
+function returns(o,to){const ds=days(o).filter(d=>!to||d<=to),r={},gap=ds.length>2&&(Date.parse(ds.at(-1))-Date.parse(ds[0]))/(ds.length-1)>4*day?10:6;for(let i=1;i<ds.length;i++)if(Date.parse(ds[i])-Date.parse(ds[i-1])<=gap*day)r[ds[i]]=Math.log(o[ds[i]]/o[ds[i-1]]);return r}
 const move=(o,n)=>{const ds=days(o);return ds.length>n?Math.log(o[ds.at(-1)]/o[ds.at(-1-n)]):null},vol=(o,n=20)=>sd(Object.values(returns(o)).slice(-n));
 const zmove=(o,n)=>{const m=move(o,n),v=vol(o,60);return m==null||!v?null:m/(v*Math.sqrt(n))};
 // Small ridge regression: how much each related market has really moved with this one lately, all judged together.
@@ -43,27 +56,42 @@ export function fit(y,xs,n=120){
 // The full picture for one market, from prices known now.
 export function study(k,S,ctx={}){
  const b=book[k],me=S[k],l=last(me);if(!l||days(me).length<60)return null;
+ // A weekly market is compared with the other markets on its own dates, so a week is never set against a day.
+ const W5=b.weekly?1:5,W20=b.weekly?4:20,W3=b.weekly?1:3;if(b.weekly){const on=days(me),fit={};for(const d of Object.keys(b.drivers)){const all=days(S[d]||{});let i=0,v=null,vd='';fit[d]={};for(const x of on){while(i<all.length&&all[i]<=x){vd=all[i];v=S[d][vd];i++}if(v!=null&&Date.parse(x)-Date.parse(vd)<=6*day)fit[d][x]=v}}S={...S,...fit}}
  const drivers=Object.keys(b.drivers).filter(d=>days(S[d]).length>=60),f=fit(returns(me),Object.fromEntries(drivers.map(d=>[d,returns(S[d])]))),rows=[];
  for(const d of drivers){
-  const [usual,why]=b.drivers[d],m=f?.by[d],c=m?.corr??0,seen=Math.abs(c)>=.15?Math.sign(c):0,sign=seen||usual,z=zmove(S[d],5);if(z==null)continue;
+  const [usual,why]=b.drivers[d],m=f?.by[d],c=m?.corr??0,seen=Math.abs(c)>=.15?Math.sign(c):0,sign=seen||usual,z=zmove(S[d],W5);if(z==null)continue;
   // When recent behaviour disagrees with the textbook, trust it less instead of picking a side.
   const weight=(seen?Math.min(1,Math.abs(c)+.2):.25)*(seen&&seen!==usual?.5:1);
-  rows.push({k:d,name:label(d),why,move:+(100*(Math.exp(move(S[d],5))-1)).toFixed(1),corr:+c.toFixed(2),beta:m&&+m.beta.toFixed(2),t:m&&+m.t.toFixed(1),usual,seen,pull:+clamp(sign*z/1.5).toFixed(2),weight:+weight.toFixed(2)});
+  rows.push({k:d,name:label(d),why,move:+(100*(Math.exp(move(S[d],W5))-1)).toFixed(1),corr:+c.toFixed(2),beta:m&&+m.beta.toFixed(2),t:m&&+m.t.toFixed(1),usual,seen,pull:+clamp(sign*z/1.5).toFixed(2),weight:+weight.toFixed(2)});
  }
  // If these markets barely explain this one's daily moves, their opinion is scaled down with them.
- const W=sum(rows.map(r=>r.weight)),trust=Math.min(1,(f?.r2??0)/.15),related=W?trust*sum(rows.map(r=>r.pull*r.weight))/W:0,z20=zmove(me,20),trend=clamp((z20??0)/1.5),facts=[];
+ const W=sum(rows.map(r=>r.weight)),trust=Math.min(1,(f?.r2??0)/.15),related=W?trust*sum(rows.map(r=>r.pull*r.weight))/W:0,z20=zmove(me,W20),trend=clamp((z20??0)/1.5),facts=[];
  for(const [code,sg] of Object.entries(b.stocks||{})){const x=ctx.stocks?.[code];if(x?.surprise!=null)facts.push({name:x.name+' stocks',value:(x.delta>0?'+':'')+(x.delta/1000).toFixed(1)+'M barrels this week, usual '+(x.usual>0?'+':'')+(x.usual/1000).toFixed(1)+'M',pull:+clamp(sg*x.surprise/2).toFixed(2)})}
  if(b.passages&&ctx.passages!=null)facts.push({name:'Tankers through key passages',value:(ctx.change>0?'+':'')+ctx.change+'% against the week before',pull:+clamp(-b.passages*ctx.passages).toFixed(2)});
- const supply=facts.length?mean(facts.map(x=>x.pull)):null,got=move(me,5),implied=f?sum(Object.entries(f.by).map(([d,m])=>m.beta*(move(S[d],5)??0))):null;
- return {k,name:b.name,unit:b.unit,spark:days(me).slice(-60).map(d=>+me[d].toPrecision(5)),price:l.v,date:l.d,day:pc(move(me,1)),week:pc(got),month:pc(move(me,20)),vol:+(100*vol(me)*Math.sqrt(252)).toFixed(0),sigma:vol(me,60)||vol(me),z3:zmove(me,3),drivers:rows,facts,r2:f&&+f.r2.toFixed(2),gap:implied==null?null:pc(got-implied),related:+related.toFixed(2),trend:+trend.toFixed(2),supply:supply==null?null:+supply.toFixed(2)};
+ const supply=facts.length?mean(facts.map(x=>x.pull)):null,got=move(me,W5),implied=f?sum(Object.entries(f.by).map(([d,m])=>m.beta*(move(S[d],W5)??0))):null;
+ return {k,name:b.name,unit:b.unit,spark:days(me).slice(-60).map(d=>+me[d].toPrecision(5)),price:l.v,date:l.d,day:pc(move(me,1)),week:pc(got),month:pc(move(me,W20)),vol:+(100*vol(me)*Math.sqrt(b.weekly?52:252)).toFixed(0),sigma:vol(me,60)||vol(me),z3:zmove(me,W3),group:b.group,weekly:!!b.weekly,drivers:rows,facts,r2:f&&+f.r2.toFixed(2),gap:implied==null?null:pc(got-implied),related:+related.toFixed(2),trend:+trend.toFixed(2),supply:supply==null?null:+supply.toFixed(2)};
 }
 const pc=x=>x==null?null:+(100*(Math.exp(x)-1)).toFixed(1);
+export const coin={'European Union':'EUR',Germany:'EUR',France:'EUR',Italy:'EUR',Spain:'EUR',Netherlands:'EUR',UK:'GBP',Japan:'JPY',China:'CNY','South Korea':'KRW',India:'INR',Indonesia:'IDR',Australia:'AUD',Canada:'CAD',Brazil:'BRL',Mexico:'MXN','South Africa':'ZAR',Turkey:'TRY',Israel:'ILS'};
+const money1=names=>names.find(n=>coin[n]),bankOf=[['USD',/\b(?:Federal Reserve|US Fed|Fed (?:cuts|raises|hikes|lowers)|FOMC)\b|^Fed\b/],['European Union',/\bECB\b|European Central Bank/],['UK',/Bank of England|\bBoE\b/],['Japan',/Bank of Japan|\bBOJ\b/i],['Australia',/Reserve Bank of Australia|\bRBA\b/],['Canada',/Bank of Canada/],['India',/Reserve Bank of India|\bRBI\b/],['South Korea',/Bank of Korea/],['Indonesia',/Bank Indonesia/],['Mexico',/Banxico|Bank of Mexico/],['Turkey',/Turk\w*.*central bank|central bank.*Turk/i],['Brazil',/Brazil\w*.*central bank|central bank.*Brazil|Copom/i],['China',/People.s Bank of China|\bPBOC\b/i],['South Africa',/South Africa\w* Reserve Bank|\bSARB\b/],['Israel',/Bank of Israel/]];
+// Which central bank moved its rate, and which way. A hold or an unclear headline returns nothing.
+function rateMove(t){if(!/\b(?:rates?|basis points|bps)\b/i.test(t)||/\b(?:holds?|unchanged|maintain\w*|steady|could|may|might|expected|likely|pause\w*|bets?|hopes?)\b/i.test(t))return null;const up=/\b(?:raises?|raised|hikes?|hiked|increases?|lifts?)\b/i.test(t),down=/\b(?:cuts?|lowers?|lowered|reduces?|reduced|trims?|slashes)\b/i.test(t);if(up===down)return null;const who=bankOf.find(([,re])=>re.test(t))?.[0];return who?{up,who}:null}
 // Turns a story into which markets it should move and why. Unclear or conflicting stories return no direction.
 const gulf=new Set(['Strait of Hormuz','Red Sea','Suez Canal','Houthis','Yemen','Iran','Iraq','Saudi Arabia','UAE','Qatar']),easing=/\b(?:ceasefire|truce|peace deal|reopen\w*|resum\w+|restor\w+|lifts?|lifted|eases?|completed|released|called off|averted)\b/i;
 export function shock(r){
  const t=r.title||'',{names,subjects,kinds}=traits(r),has=k=>kinds.includes(k),sub=k=>subjects.includes(k),hot=has('attack')||has('closure')||/\b(?:block(?:ed|ade)|sanction\w*|embargo)\b/i.test(t),out=(scene,why,m)=>({scene,why,m});let s=null;
  if(/\bopec\+?\b/i.test(t)&&/\b(?:cuts?|curbs?|reduc\w+|extend\w*)\b/i.test(t))s=out('Oil producers cutting output','Less supply usually lifts crude.',{BRENT:.7,WTI:.6});
  else if(/\bopec\+?\b/i.test(t)&&/\b(?:raises?|hikes?|boosts?|increas\w+|unwind\w*)\b/i.test(t))s=out('Oil producers raising output','More supply usually weighs on crude.',{BRENT:-.7,WTI:-.6});
+ else if(rateMove(t)){const {up,who}=rateMove(t),c=who==='USD'?null:coin[who];if(who==='USD')s=out(up?'US rates going up':'US rates going down','Higher US rates usually lift the dollar and hurt bonds, and lower rates do the reverse. A decision everyone expected is often in the price already.',{USD:up?.5:-.5,TREASURY:up?-.5:.5});else if(c)s=out(who+' interest rates going '+(up?'up':'down'),'Higher rates usually strengthen a currency. A decision everyone expected is often in the price already.',{[c]:up?.55:-.55})}
+ else if(/\b(?:debt default|defaults? on|devalu\w+|capital controls|currency crisis|credit rating (?:cut|downgrade)|downgrad\w+)\b/i.test(t)&&money1(names))s=out('Financial trouble in '+money1(names),'Investors usually leave a currency when a country cannot pay or changes its peg.',{[coin[money1(names)]]:-.65});
+ else if(/\b(?:coup|martial law|state of emergency)\b/i.test(t)&&money1(names))s=out('Political shock in '+money1(names),'Sudden political risk usually weakens the currency.',{[coin[money1(names)]]:-.5});
+ else if(/\bsanctions?\b/i.test(t)&&/\b(?:oil|crude|tankers?|refiner\w+)\b/i.test(t)&&!/\b(?:lift|ease|waive|remov)\w*/i.test(t))s=out('Sanctions on oil','Buyers have to look elsewhere, which tightens supply.',{BRENT:.55,DIESEL:.45,WTI:.4});
+ else if(/\btariffs?\b/i.test(t)&&/\b(?:impos\w+|rais\w+|hik\w+|doubl\w+|announc\w+|new)\b/i.test(t)&&/\b(?:US|U\.S\.|Trump|Washington|American)\b/.test(t)&&money1(names))s=out('US tariffs on '+money1(names),'Selling less to the US usually weakens the other currency.',{[coin[money1(names)]]:-.5});
+ else if(/\b(?:copper|nickel|iron ore|alumin(?:i)?um|bauxite|alumina|zinc|tin|steel|cobalt|lithium|smelters?|mines?|miners)\b/i.test(t)&&/\b(?:strikes?|walkout|halt\w*|suspend\w*|shut\w*|clos\w+|collaps\w+|export (?:ban|curbs|quota)|bans? .*exports?|nationali[sz]\w*|force majeure|output cuts?|cuts? output|flood\w*)\b/i.test(t))s=out('Metal supply trouble','Less metal reaches buyers. One mine is a small part of a broad index, so the effect is mild.',{METALS:/export (?:ban|curbs)|bans? .*exports?|nationali/i.test(t)?.5:.4});
+ else if(/\b(?:wheat|corn|maize|soy\w*|rice|palm oil|grains?|crops?|harvests?|fertili[sz]ers?|sugar|coffee|cocoa)\b/i.test(t)&&/\b(?:drought|frost|flood\w*|export (?:ban|curbs)|bans? .*exports?|shortages?|fail\w*|blight|outbreak|slump\w*|poor harvest)\b/i.test(t))s=out('Food supply trouble','A smaller harvest or an export ban leaves less for importers.',{FOOD:/export (?:ban|curbs)|bans? .*exports?/i.test(t)?.55:.45});
+ else if(/\b(?:wheat|corn|maize|soy\w*|rice|grains?|harvests?|crops?)\b/i.test(t)&&/\b(?:record|bumper)\b/i.test(t)&&/\b(?:harvest|crop|output|production)\b/i.test(t))s=out('Large harvest','More supply usually weighs on prices.',{FOOD:-.45});
+ else if(/\b(?:airspace (?:violat\w+|incursion)|violat\w+ (?:\w+ ){0,3}airspace|troops|invasion|incursion)\b/i.test(t)&&names.includes('Russia')&&names.some(n=>['Finland','Poland','Estonia','Latvia','Lithuania','Romania','Norway','Sweden','Germany','Denmark'].includes(n)))s=out('Russia and a NATO country','Tension on NATO\'s border tends to weaken the euro and lift gas and fuel prices. Markets often ignore single incidents.',{EUR:-.35,DIESEL:.3,BRENT:.25});
  else if(/\brefiner/i.test(t)&&(hot||has('accident')||/outage/i.test(t)))s=out('Refinery trouble','Less fuel gets made, so gasoline and diesel tend to gain more than crude.',{GASOLINE:.7,DIESEL:.7,HEATING:.5,WTI:-.2});
  else if(/\b(?:hurricane)\b/i.test(t)&&names.some(n=>['United States','Mexico'].includes(n)))s=out('Hurricane near US oil country','Gulf Coast refineries and platforms may shut.',{GASOLINE:.7,DIESEL:.5,WTI:.3});
  else if(/\b(?:pipelines?|oil ?fields?|oil (?:terminal|exports?|facility|facilities|depot)|gas (?:field|terminal|exports?))\b/i.test(t)&&(hot||has('accident')||/outage|leak/i.test(t)))s=/\b(?:gas|lng)\b/i.test(t)&&!/\boil\b/i.test(t)?out('Gas supply trouble','US gas reacts mainly to North American supply.',{NATGAS:names.some(n=>['United States','Canada','Mexico'].includes(n))?.6:.2}):out('Oil supply trouble','Barrels may be delayed or lost.',{BRENT:.65,WTI:.55,DIESEL:.4});
@@ -97,13 +125,13 @@ export function reversals(o,R=rules){
 }
 // Mean reversion: the news is already in the price, so bet on part of the move coming back. dir is the way the news pushed the price.
 export function fade(o,v,series,{seen=true,lasting=''}={},R=rules){
- const past=reversals(series,R),wk=v.sigma*Math.sqrt(5)*100,ran=Math.abs(move(series,3)),raw=[['Size of the move',clamp(o.dir*v.z3/3),.5],['Went further than related markets',v.gap==null||!wk?0:clamp(o.dir*v.gap/wk),.2],['Past moves like this came back',past.n?clamp((past.hit-.5)*5):0,.2],['Supply data',v.supply==null?0:clamp(-o.dir*v.supply),.1]],score=sum(raw.map(p=>p[1]*p[2]));
+ const past=reversals(series,R),wk=v.sigma*Math.sqrt(v.weekly?1:5)*100,ran=Math.abs(move(series,v.weekly?1:3)),raw=[['Size of the move',clamp(o.dir*v.z3/3),.5],['Went further than related markets',v.gap==null||!wk?0:clamp(o.dir*v.gap/wk),.2],['Past moves like this came back',past.n?clamp((past.hit-.5)*5):0,.2],['Supply data',v.supply==null?0:clamp(-o.dir*v.supply),.1]],score=sum(raw.map(p=>p[1]*p[2]));
  let no='';
  if(!seen)no='The price ran before this news came out. It waits for prices that include the news.';
  else if(lasting)no='The news is priced in, but the lead sees a lasting cause ('+lasting+'), so it does not bet against the move.';
  else if(score<R.fadeEnter)no='The news is priced in, but the case for a pullback is too weak.';
  const weak=past.n<15||past.hit<.5||past.avg<=0; // The record of this market argues against it, so the bet is halved.
- return {k:o.k,dir:-o.dir,style:'fade',risk:R.fadeRisk*(weak?.5:1),weak,total:+(-o.dir*score).toFixed(2),parts:raw.map(([n,x])=>({n,v:+(-o.dir*x).toFixed(2)})),no,past:{n:past.n,hit:Math.round(past.hit*100),avg:+(100*past.avg).toFixed(1)},target:+Math.max(.015,ran/2).toFixed(4),hold:R.fadeHold};
+ return {k:o.k,dir:-o.dir,style:'fade',risk:R.fadeRisk*(weak?.5:1),weak,total:+(-o.dir*score).toFixed(2),parts:raw.map(([n,x])=>({n,v:+(-o.dir*x).toFixed(2)})),no,past:{n:past.n,hit:Math.round(past.hit*100),avg:+(100*past.avg).toFixed(1)},target:+Math.max(v.weekly?.015:Math.min(.015,v.sigma*2),ran/2).toFixed(4),hold:v.weekly?3:R.fadeHold};
 }
 // Replays every order against closing prices. Orders fill at the first close dated after the decision, so hindsight cannot leak in.
 export function simulate(orders,S,start,now=Date.now(),R=rules){
@@ -122,7 +150,7 @@ export function simulate(orders,S,start,now=Date.now(),R=rules){
 }
 const holds=(sim,k)=>[...sim.open,...sim.waiting].filter(p=>p.k===k);
 export function size(sim,k,sigma,R=rules,risk=R.risk){
- const stop=Math.max(.03,Math.min(.2,R.stop*sigma*Math.sqrt(3))),all=[...sim.open,...sim.waiting],gross=sum(all.map(p=>p.size)),oily=sum(all.filter(p=>oil.includes(p.k)).map(p=>p.size)),e=sim.equity;
+ const stop=Math.max(.012,Math.min(.2,R.stop*sigma*Math.sqrt(3))),all=[...sim.open,...sim.waiting],gross=sum(all.map(p=>p.size)),oily=sum(all.filter(p=>oil.includes(p.k)).map(p=>p.size)),e=sim.equity;
  return {stop:+stop.toFixed(4),size:Math.floor(Math.max(0,Math.min(e*risk/stop,e*R.cap,e*R.gross-gross,oil.includes(k)?e*R.oil-oily:Infinity)))};
 }
 export function context(state,reports,pins,S,now=Date.now(),why=null){
@@ -134,13 +162,15 @@ export function context(state,reports,pins,S,now=Date.now(),why=null){
 }
 export function companies(ctx){return Object.entries(groups).map(([name,g])=>{const parts=g.parts(ctx).filter(p=>p[1]!=null).map(([n,v,why])=>({n,v:+clamp(v).toFixed(2),why})),t=parts.length?sum(parts.map(p=>p.v))/parts.length:0;return {name,note:g.note,score:+t.toFixed(2),view:Math.abs(t)<.12?'Mixed':t>0?'Helpful conditions':'Difficult conditions',parts}})}
 const safe=u=>/^https?:\/\//.test(u||'')?u:'';
+// Every story with real macro weight is judged, pinned or not. How much it counts comes from its importance score.
+export function events(reports,pins,now=Date.now()){const held=new Set(pins.map(p=>p.id));return reports.filter(r=>!held.has(r.id)&&(r.impact?.score||0)>=46&&now-r.releasedAt<2*day&&!/^(?:FAA|Airport|Disaster|Cyclones|Tanker)/.test(r.role||'')&&!/stocks$|products$/.test(r.role||'')).sort((a,b)=>b.impact.score-a.impact.score).slice(0,40).map(r=>({id:r.id,title:r.headline||r.title,url:r.url,at:r.at||now,out:r.releasedAt,s:clamp(r.impact.score/85,.5,1),x:shock(r),from:r.impact.level+' event'}))}
 // One pass: study markets, judge each new story once per new price, place pretend orders, then score everything.
 export function run({paper,prices,state,reports,pins,why=null,now=Date.now()}){
  // What the lead concluded about the oil move decides how much oil stories count, and whether the move is likely to last.
  const oilMove=(why?.open||[]).find(p=>p.id==='prices:oil'),threat=oilMove?.causes.find(c=>/Middle East/.test(c.name))?.label,firm=oilMove&&/^(?:Stated|Likely)$/.test(oilMove.label)?oilMove.best.toLowerCase():'';
  const b=paper?.v===1?paper:{v:1,start:now,orders:[],log:[],news:[]},S=prices.series||{},ctx=context(state,reports,pins,S,now,why),views=Object.fromEntries(Object.keys(book).map(k=>[k,study(k,S,ctx)]).filter(([,v])=>v));
  let sim=simulate(b.orders,S,b.start,now);
- const stories=[...pins.map(p=>({id:p.id,title:p.title,url:p.url,at:p.pinnedAt,out:p.releasedAt,s:clamp(.5+.1*(p.strength-2)+.05*p.links.filter(l=>!l.pattern).length,.6,1),x:shock({...p.source,releasedAt:p.releasedAt}),from:'Pinned story'}))];
+ const stories=[...pins.map(p=>({id:p.id,title:p.title,url:p.url,at:p.pinnedAt,out:p.releasedAt,s:clamp(.5+.1*(p.strength-2)+.05*p.links.filter(l=>!l.pattern).length,.6,1),x:shock({...p.source,releasedAt:p.releasedAt}),from:'Pinned story'})),...events(reports,pins,now)];
  for(const [code,k,sg] of [['WCESTUS1','WTI',-1],['WGTSTUS1','GASOLINE',-1],['WDISTUS1','DIESEL',-1]]){const x=ctx.stocks[code],rel=x&&Date.parse(x.release);if(x&&Math.abs(x.surprise??0)>=1.5&&now-(rel||Date.parse(x.day)+5*day)<3*day)stories.push({id:'EIA-'+code+'-'+x.day,title:x.name+' stocks '+(x.delta>0?'rose ':'fell ')+Math.abs(x.delta/1000).toFixed(1)+'M barrels, far from usual for the season',url:'https://www.eia.gov/petroleum/supply/weekly/',at:now,s:1,x:{scene:'Unusual US stock change',why:x.delta<x.usual?'Less in storage than usual for the season points to tight supply.':'More in storage than usual for the season points to weak demand or ample supply.',m:{[k]:clamp(sg*x.surprise/2.5)}},from:'Official data'})}
  for(const s of stories){
   if(!s.x)continue;
@@ -151,18 +181,18 @@ export function run({paper,prices,state,reports,pins,why=null,now=Date.now()}){
   if(b.orders.some(o=>o.id===s.id))continue;
   const opts=Object.entries(s.x.m).filter(([k])=>views[k]).map(([k,m])=>judge(k,clamp(m*s.s*tilt),views[k])).map(o=>o.priced?fade(o,views[o.k],S[o.k],{seen:views[o.k].date>=nyDate(s.out??s.at),lasting:oil.includes(o.k)?firm:''}):o),stamp=opts.map(o=>views[o.k].date).sort().at(-1)||'';if(!opts.length||b.log.some(l=>l.id===s.id&&l.stamp===stamp))continue;
   opts.sort((a,b)=>!!a.no-!!b.no||Math.abs(b.total)-Math.abs(a.total));const pick=opts[0],v=views[pick.k];let no=pick.no,z={};
-  if(!no&&now-Date.parse(v.date)>rules.fresh*day)no='Prices are too old to judge.';
+  if(!no&&now-Date.parse(v.date)>rules.fresh*(v.weekly?2.5:1)*day)no='Prices are too old to judge.';
   if(!no&&holds(sim,pick.k).length)no='There is already a trade in this market.';
   if(!no&&sim.open.length+sim.waiting.length>=rules.maxOpen)no='The limit of '+rules.maxOpen+' open trades is reached.';
   if(!no){z=size(sim,pick.k,v.sigma,rules,pick.risk||rules.risk);if(z.size<200)no='Risk limits leave no room for another trade.'}
   const rec={id:s.id,at:now,stamp,title:s.title,url:safe(s.url),scene:s.x.scene,why:s.x.why,from:s.from,k:pick.k,dir:pick.dir,total:pick.total,parts:pick.parts,no,...(cause?{cause}:{}),...(pick.style?{style:pick.style,past:pick.past,weak:pick.weak}:{})};
   b.log.unshift(rec);
-  if(!no){b.orders.push({id:s.id,at:now,k:pick.k,dir:pick.dir,size:z.size,stop:z.stop,...(pick.style?{style:pick.style,target:pick.target,hold:pick.hold,past:pick.past,weak:pick.weak}:{}),title:s.title,url:safe(s.url),scene:s.x.scene,why:s.x.why,parts:pick.parts,seen:v.drivers.map(({name,move,corr,pull})=>({name,move,corr,pull})),facts:v.facts});sim=simulate(b.orders,S,b.start,now)}
+  if(!no){b.orders.push({id:s.id,at:now,k:pick.k,dir:pick.dir,size:z.size,stop:z.stop,...(!pick.style&&v.weekly?{hold:4}:{}),...(pick.style?{style:pick.style,target:pick.target,hold:pick.hold,past:pick.past,weak:pick.weak}:{}),title:s.title,url:safe(s.url),scene:s.x.scene,why:s.x.why,parts:pick.parts,seen:v.drivers.map(({name,move,corr,pull})=>({name,move,corr,pull})),facts:v.facts});sim=simulate(b.orders,S,b.start,now)}
  }
  // Leave early when a pinned story reverses.
  for(const o of b.orders)if(!o.quit&&o.style!=='fade'){const s=stories.find(s=>s.id===o.id);if(s?.x&&(s.x.m[o.k]||0)*o.dir<0)o.quit={at:now,why:'The story reversed'}}
- b.log=b.log.slice(0,80);b.news=b.news.slice(-400);sim=simulate(b.orders,S,b.start,now);
- return {paper:b,market:{at:now,start:b.start,rules,equity:+sim.equity.toFixed(2),cash:rules.start,costs:+sim.costs.toFixed(2),curve:sim.curve.slice(-520),spx:S.SPX||{},open:sim.open,waiting:sim.waiting,closed:sim.closed.slice(-200),log:b.log.slice(0,30),views:Object.values(views).map(({sigma,z3,...v})=>v),companies:companies(ctx),crack:ctx.crackNow,metrics:score(sim,S,rules),news:newsCheck(b.news,S)}};
+ b.log=b.log.slice(0,200);b.news=b.news.slice(-400);sim=simulate(b.orders,S,b.start,now);
+ return {paper:b,market:{at:now,start:b.start,rules,equity:+sim.equity.toFixed(2),cash:rules.start,costs:+sim.costs.toFixed(2),curve:sim.curve.slice(-520),spx:S.SPX||{},open:sim.open,waiting:sim.waiting,closed:sim.closed.slice(-200),log:b.log.slice(0,40),views:Object.values(views).map(({sigma,z3,...v})=>v),companies:companies(ctx),crack:ctx.crackNow,metrics:score(sim,S,rules),news:newsCheck(b.news,S)}};
 }
 // Did prices go the way the story suggested 1, 5 and 20 trading days later?
 export function newsCheck(news,S){

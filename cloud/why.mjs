@@ -5,6 +5,9 @@ import {A} from './places.mjs';
 import {airport,time} from './plain.mjs';
 import {eligible,safeURL} from '../hosted/data.mjs';
 import {routes} from './paths.mjs';
+import {level} from './macro.mjs';
+import {size} from './world.mjs';
+import {book,coin} from './market.mjs';
 const hour=36e5,day=24*hour,sum=a=>a.reduce((x,y)=>x+y,0),list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a.at(-1),up=s=>s.charAt(0).toUpperCase()+s.slice(1),uniq=a=>[...new Set(a)],num=['No','One','Two','Three','Four','Five','Six','Seven','Eight','Nine'],n=x=>num[x]||String(x),low=x=>n(x).toLowerCase(),are=(k,one,many)=>k===1?one:many;
 const span=m=>{const h=Math.floor(m/60),r=m%60;return [h&&h+(h===1?' hour':' hours'),r&&r+' minutes'].filter(Boolean).join(' ')};
 export const regions={Florida:{at:'MIA MCO FLL PBI RSW TPA APF SUA FMY OPF JAX',centers:'ZMA ZJX'},'Colorado ski country':{at:'ASE EGE TEX RIL HDN',centers:'ZDV',name:/SKI/},'the New York area':{at:'JFK LGA EWR TEB HPN',centers:'ZNY'},'Northern California':{at:'SFO OAK SJC SMF',centers:'ZOA'},'Southern California':{at:'LAX SNA BUR SAN',centers:'ZLA'},Texas:{at:'DFW DAL IAH HOU AUS',centers:'ZHU ZFW'},'the Washington area':{at:'DCA IAD BWI',centers:'ZDC'},'the Chicago area':{at:'ORD MDW',centers:'ZAU'}};
@@ -78,7 +81,7 @@ function airports({items,reports,wx,now,lines={}}){
 }
 const fuels=['WTI','BRENT','GASOLINE','DIESEL','HEATING','JET'],shape={WTI:'US crude',BRENT:'Brent crude',GASOLINE:'gasoline',DIESEL:'diesel',HEATING:'heating oil',JET:'jet fuel',PROPANE:'Propane',NATGAS:'Natural gas'};
 // Share of past five-day stretches with a move at least this big.
-export function rarity(series,moved){const v=Object.keys(series||{}).sort().map(d=>series[d]);let c=0,t=0;for(let i=5;i<v.length;i++){t++;if(Math.abs(v[i]/v[i-5]-1)*100>=Math.abs(moved))c++}return t>=100?c/t:null}
+export function rarity(series,moved,step=5){const v=Object.keys(series||{}).sort().map(d=>series[d]);let c=0,t=0;for(let i=step;i<v.length;i++){t++;if(Math.abs(v[i]/v[i-step]-1)*100>=Math.abs(moved))c++}return t>=100?c/t:null}
 const oilNews=[['war',r=>/\b(?:Houthi|Iran|Iraq|Saudi|Hormuz|Red Sea|Yemen|Gulf of Oman|tankers?|refiner\w+|oil (?:field|port|terminal|depot))/i.test(r.title)&&/\b(?:attack\w*|strikes?|missiles?|drones?|seiz\w*|blockade|explosion)\b/i.test(r.title)],['makers',r=>/\bOPEC|output cut|production cut|oil sanctions|sanctions on .*oil/i.test(words(r))]];
 // Prices arrive days late, so stories that could explain them are kept for two weeks.
 export function remember(items,old=[],now=Date.now()){const keep=new Map(old.filter(x=>now-x.at<14*day).map(x=>[x.id,x]));for(const r of items)if(news(r)&&r.releasedAt<=now)for(const [k,is] of oilNews)if(is(r))keep.set(r.id,{id:r.id,k,title:r.title,url:safeURL(r.url),at:r.releasedAt});return [...keep.values()].sort((a,b)=>b.at-a.at).slice(0,80)}
@@ -110,6 +113,23 @@ function prices({state,market,series,now,heard}){
  }
  return out;
 }
+// Any other market that moved unusually far: currencies, metals, food, wood, bonds.
+function markets({market,series,events=[],now}){
+ const V=Object.fromEntries((market?.views||[]).map(v=>[v.k,v])),out=[],U=V.USD,O=V.BRENT,pc=x=>(x>0?'+':'')+x+'%',ecb='https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html',boc='https://www.bankofcanada.ca/rates/price-indexes/bcpi/';
+ for(const [k,b] of Object.entries(book)){
+  const v=V[k];if(!v||v.group==='Energy'||v.week==null||now-Date.parse(v.date)>(v.weekly?21:9)*day)continue;const q=rarity(series?.[k],v.week,v.weekly?1:5);if(q==null||q>=.03)continue;
+  const fx=v.group==='Currencies',dir=Math.sign(v.week),lands=Object.keys(coin).filter(c=>coin[c]===k),until=Date.parse(v.date+'T22:00Z'),near=events.filter(e=>e.at<=until&&e.at>=until-(v.weekly?15:8)*day),own=near.filter(e=>fx?lands.includes(e.place)&&['economy','policy','security'].includes(e.track):e.track===(k==='METALS'?'metals':k==='FOOD'?'food':'economy')).filter(e=>!(e.moves||[]).some(m=>m.k===k&&m.dir===-dir)).slice(0,2),fit=own.filter(e=>(e.moves||[]).some(m=>m.k===k&&m.dir===dir));
+  const name=b.name.replace(/^./,c=>c.toUpperCase()),dw=U?.week??null,oilWay=b.drivers.BRENT?.[0]||b.drivers.WTI?.[0]||0,src=fx?ecb:boc;
+  out.push({kind:'prices',id:'prices:'+k,track:fx||k==='TREASURY'||k==='USD'?'economy':k==='METALS'?'metals':k==='FOOD'?'food':'economy',place:'Prices',lat:null,lon:null,members:[],title:name+' '+(dir>0?'jumped ':'fell ')+Math.abs(v.week)+'% in a week',given:'It is at '+v.price+' ('+v.unit+') on '+new Date(v.date+'T12:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})+', '+pc(v.month)+' over a month. News after that date cannot be the cause.',
+   chance:{p:+q.toFixed(3),linked:true,text:'A move this big happened in '+(q<.01?'under 1':Math.round(q*100))+'% of past weeks, so it needs an explanation.'},impact:cap(44+(fx?Math.max(0,...lands.map(size))*7:14)+(q<.01?6:0)),
+   causes:order([
+    ...(k==='USD'?[]:[weigh('A broad move in the dollar',[dw!=null&&-dir*dw>=.5&&says('The dollar itself moved '+pc(dw)+' in the same week.','measured',ecb,Math.abs(dw)*2>=Math.abs(v.week)?3:1.5)],[dw!=null&&-dir*dw<.5&&says('The dollar moved only '+pc(dw)+', so this is specific to '+(fx?'this currency':'this market')+'.','measured',ecb)])]),
+    weigh(fx?'News from the country itself':k==='METALS'?'Metal supply or demand news':k==='FOOD'?'Harvest or export news':'News about the economy',[fit[0]&&says('Reported during the move, and it fits the direction: “'+fit[0].title+'”','reported',fit[0].url,2.5),own.find(e=>!fit.includes(e))&&says('Also reported: “'+own.find(e=>!fit.includes(e)).title+'”','reported',own.find(e=>!fit.includes(e)).url,.7)],[!own.length&&says('Nothing on file from that week explains it. The record of events only starts on December 27, 2026.','reasoned','',.5)]),
+    ...(oilWay&&O?[weigh('The move in oil',[dir*oilWay*Math.sign(O.week)>0&&Math.abs(O.week)>=4&&says('Oil moved '+pc(O.week)+', which usually pushes it this way.','measured','https://www.eia.gov/todayinenergy/prices.php',1.5)],[dir*oilWay*Math.sign(O.week)<0&&Math.abs(O.week)>=4&&says('Oil moved '+pc(O.week)+', which usually pushes it the other way.','measured','https://www.eia.gov/todayinenergy/prices.php',1.5)])]:[])]),
+   expect:null,flip:fx?'A central bank step, a political change, or the dollar turning.':'Supply news, a stock report, or the dollar turning.',ask:'why the '+b.name+' moved',asof:v.date});
+ }
+ return out.sort((a,b)=>b.impact-a.impact).slice(0,3);
+}
 const km=(a,b)=>{const r=Math.PI/180,x=Math.sin((b.lat-a.lat)*r/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((b.lon-a.lon)*r/2)**2;return 12742*Math.asin(Math.sqrt(x))};
 function hazards({items,now}){
  const types=[['fire',/forest fire/i,'forest fires',1100,6],['quake',/earthquake/i,'earthquakes',250,3],['flood',/flood/i,'floods',900,3]],out=[],live=items.filter(r=>r.role==='Disaster alerts'&&eligible(r,now)&&Number.isFinite(r.lat));
@@ -125,13 +145,17 @@ function settle(p){
  p.best=c?.name||'';p.label=c?.label||'Unexplained';
  p.verdict=!c?'No good explanation yet. The lead keeps looking.':c.label==='Stated'?'The source gives '+q(c.name)+' as the cause'+(also?', and '+q(also.name)+' may add to it':'')+'.':c.label==='Likely'?'Most likely '+q(c.name)+(also?', made worse by '+q(also.name):'')+'. This is the lead\'s own conclusion; no source says it outright.':'Possibly '+q(c.name)+'. The evidence is thin, so treat this as a guess.';
  p.lasting=p.kind==='airports'?(/Holiday|Knock-on|Weather/.test(p.best)?.4:/routes|paths/.test(p.best)?.6:1):1;
- p.effect=p.kind==='airports'?[p.lasting<1?'Counts as a short disruption, so it weighs less in the paper account\'s airline and jet fuel view.':'Counts fully in the paper account\'s airline and jet fuel view.','Articles that could explain it are read first.']:p.id==='prices:oil'?[(/Middle East/.test(p.causes[0]?.name)&&rank[p.label]>=3?'Shipping and conflict stories count for more when the paper account weighs oil trades.':/Middle East/.test(p.causes.find(c=>c.label==='Unlikely')?.name)?'Conflict stories count for less in oil trades, because they do not seem to be driving this move.':'The paper account gives no extra weight to any oil story, because the cause is not settled.'),'Articles that could explain it are read first.']:p.kind==='prices'?['The paper account treats this move as unexplained and gives no story credit for it.']:['Watched only. It does not touch transport or energy so far.'];
+ p.effect=p.kind==='airports'?[p.lasting<1?'Counts as a short disruption, so it weighs less in the paper account\'s airline and jet fuel view.':'Counts fully in the paper account\'s airline and jet fuel view.','Articles that could explain it are read first.']:p.id==='prices:oil'?[(/Middle East/.test(p.causes[0]?.name)&&rank[p.label]>=3?'Shipping and conflict stories count for more when the paper account weighs oil trades.':/Middle East/.test(p.causes.find(c=>c.label==='Unlikely')?.name)?'Conflict stories count for less in oil trades, because they do not seem to be driving this move.':'The paper account gives no extra weight to any oil story, because the cause is not settled.'),'Articles that could explain it are read first.']:p.kind==='prices'?[rank[p.label]>=3?'The cause looks clear, so new stories about it are checked for being priced in already.':'The paper account treats this move as unexplained and gives no story credit for it.']:['Watched only. It does not touch transport or energy so far.'];
  return p;
 }
-const topic={'Holiday travel peak':['airports','Is this just holiday traffic?'],'Fewer open routes':['airspace','Are routes into the area restricted?'],'Trouble along the flight paths':['flights','Is anything in the way of flights heading there?'],'Weather at the airports':['hazards','Is weather causing it?'],'Short staffing':['airports','Is it staffing?'],'Threat to Middle East supply or shipping':['vessels','Is a threat to shipping behind the price move?'],'Low US stocks':['petroleum','Did US stocks drop?'],'Cold weather raising heating demand':['petroleum','Is it cold weather?']};
+const cap=x=>Math.max(1,Math.min(100,Math.round(x)));
+const topic={'A broad move in the dollar':['economy','Is it just the dollar?'],'News from the country itself':['economy','Did something happen there?'],'Metal supply or demand news':['metals','Is there supply or demand news?'],'Harvest or export news':['food','Is there harvest or export news?'],'Holiday travel peak':['airports','Is this just holiday traffic?'],'Fewer open routes':['airspace','Are routes into the area restricted?'],'Trouble along the flight paths':['flights','Is anything in the way of flights heading there?'],'Weather at the airports':['hazards','Is weather causing it?'],'Short staffing':['airports','Is it staffing?'],'Threat to Middle East supply or shipping':['vessels','Is a threat to shipping behind the price move?'],'Low US stocks':['petroleum','Did US stocks drop?'],'Cold weather raising heating demand':['petroleum','Is it cold weather?']};
 const answer=c=>{const a=c.for[0],b=c.against[0];return (c.label==='Unlikely'?'Probably not. ':c.label==='Stated'?'Yes. ':c.label==='Likely'?'Likely. ':c.label==='Possible'?'Possibly. ':'I have nothing on that. ')+[c.label==='Unlikely'?b?.t:a?.t,c.label==='Unlikely'?'':b?'Against it: '+b.t:''].filter(Boolean).join(' ')};
-export function investigate({items,reports=[],state={},market,series={},wx={},old,now=Date.now()}){
- const was=new Map((old?.open||[]).map(p=>[p.id,p])),heard=remember(items,old?.heard,now),lines=routes(items,reports,now),found=[...airports({items,reports,wx,now,lines}),...prices({state,market,series,now,heard}),...hazards({items,now})].sort((a,b)=>b.rank-a.rank).slice(0,6);
+export function investigate({items,reports=[],state={},market,series={},wx={},events=[],old,now=Date.now()}){
+ const was=new Map((old?.open||[]).map(p=>[p.id,p])),heard=remember(items,old?.heard,now),lines=routes(items,reports,now),found=[...airports({items,reports,wx,now,lines}),...prices({state,market,series,now,heard}),...markets({market,series,events,now}),...hazards({items,now})];
+ // Macro weight decides the order. Airport trouble is real for travelers but small for the world economy.
+ for(const p of found){p.impact??=cap(p.kind==='airports'?20+p.members.length*3+Math.min(10,p.rank):p.id==='prices:oil'?62+(p.chance.p<.05?12:0):p.kind==='prices'?42:p.rank>1?48:8);p.level=level(p.impact)}
+ found.sort((a,b)=>b.impact-a.impact||b.rank-a.rank);found.splice(8);
  const open=found.map(p=>{settle(p);const w=was.get(p.id);p.since=w?.since||now;p.history=w?.history||[];if(!w||w.verdict!==p.verdict)p.history=[...p.history,{at:now,text:p.verdict}].slice(-6);p.at=w&&w.verdict===p.verdict&&w.title===p.title?w.at:now;p.first=w?.first||p.expect?.by||null;
   if(p.first&&now>p.first+2*hour)p.late='It has already lasted longer than first expected ('+time(p.first)+').';
   const talk=p.causes.filter(c=>topic[c.name]).slice(0,5).map((c,i)=>({from:'lead',to:topic[c.name][0],q:p.title+'. '+topic[c.name][1],a:answer(c),i}));p.talk=talk.map(({i,...m})=>{const t=(w?.talk||[]).find(x=>x.q===m.q&&x.a===m.a);return t||{...m,at:now-(9-i)*1000,done:now-(9-i)*1000+500,url:''}});return p});
@@ -146,7 +170,7 @@ async function main(dir){
  // The weather service publishes about hourly. One small request, at most every 20 minutes or when a new airport is delayed.
  if(codes.length&&(now-wxAt>20*6e4||codes.some(c=>!(c in wx))&&now-wxAt>5*6e4))try{const r=await fetch('https://aviationweather.gov/api/data/metar?format=raw&ids='+codes.map(icao).join(','),{signal:AbortSignal.timeout(20000),headers:{'User-Agent':'MeridianPersonal/1.0'}});if(!r.ok)throw Error('HTTP '+r.status);wx={};for(const l of (await r.text()).split('\n')){const w=weather(l);if(w&&!wx[w.code])wx[w.code]=w}wxAt=now;console.log('Airport weather for',Object.keys(wx).join(' ')||'none')}catch(e){console.warn('Airport weather unavailable:',e.message)}
  if(now-wxAt>2*hour)wx={};
- const out=investigate({items,reports:load('reports.json',[]),state:load('state.json',{}),market:load('market.json',null),series:load('prices.json',{}).series,wx,old,now});
- fs.writeFileSync(dir+'/why.json',JSON.stringify({...out,wx,wxAt}));for(const p of out.open)console.log('Pattern:',p.title,'|',p.verdict);
+ const out=investigate({items,reports:load('reports.json',[]),state:load('state.json',{}),market:load('market.json',null),series:load('prices.json',{}).series,events:load('events.json',{}).events,wx,old,now});
+ fs.writeFileSync(dir+'/why.json',JSON.stringify({...out,wx,wxAt}));for(const p of out.open)console.log('Pattern:',p.impact,p.title,'|',p.verdict);
 }
 if(process.argv[1]===new URL(import.meta.url).pathname)await main(process.argv[2]||'data');

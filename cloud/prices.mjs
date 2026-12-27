@@ -2,7 +2,7 @@
 const day=864e5,num=s=>{const n=+String(s).replace(/[,$]/g,'');return Number.isFinite(n)?n:NaN},text=h=>h.replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim(),iso=(y,m,d)=>y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0'),months='jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
 export const energy={WTI:'RWTC',BRENT:'RBRTE',GASOLINE:'EER_EPMRU_PF4_RGC_DPG',DIESEL:'EER_EPD2DXL0_PF4_RGC_DPG',HEATING:'EER_EPD2F_PF4_Y35NY_DPG',JET:'EER_EPJK_PF4_RGC_DPG',PROPANE:'EER_EPLLPA_PF4_Y44MB_DPG',NATGAS:'RNGWHHD'};
 export const url=k=>k==='NATGAS'?'https://www.eia.gov/dnav/ng/hist/rngwhhdD.htm':'https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s='+energy[k]+'&f=D';
-export const links={eia:'https://www.eia.gov/todayinenergy/prices.php',fx:'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml',rates:y=>'https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/'+y+'/all?type=daily_treasury_yield_curve&field_tdr_date_value='+y+'&_format=csv'};
+export const links={eia:'https://www.eia.gov/todayinenergy/prices.php',fx:'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml',fxAll:'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml',goods:'https://www.bankofcanada.ca/valet/observations/group/BCPI_WEEKLY/json?recent=260',rates:y=>'https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/'+y+'/all?type=daily_treasury_yield_curve&field_tdr_date_value='+y+'&_format=csv'};
 // EIA history: one row per week, "2026 Dec-21 to Dec-25" then Monday to Friday.
 export function history(html,keep=520){
  const out={};
@@ -46,6 +46,12 @@ export function bondIndex(ten){
  const ds=Object.keys(ten).sort(),out={};let v=100;
  ds.forEach((d,i)=>{if(i){const y0=ten[ds[i-1]]/100,y=ten[d]/100,gap=(Date.parse(d)-Date.parse(ds[i-1]))/day/365,n=20,q=1+y/2;let p=0;for(let k=1;k<=n;k++)p+=y0/2/q**k;p+=1/q**n;v*=p+y0*gap}out[d]=+v.toFixed(4)});return out;
 }
+// Currencies priced in dollars, so a rise always means the currency got stronger. The number is how many units one quote covers.
+export const money={EUR:1,GBP:1,JPY:100,CNY:1,KRW:1000,INR:100,IDR:10000,AUD:1,CAD:1,BRL:1,MXN:1,ZAR:1,TRY:1,ILS:1};
+export const worth=(r,c)=>c==='EUR'?r.USD:r[c]?r.USD/r[c]*money[c]:null;
+// Bank of Canada weekly commodity indexes in US dollars. No key needed.
+export const goods={METALS:'W.MTLS',FOOD:'W.AGRI',WOOD:'W.FOPR'};
+export function indexes(json){const out={METALS:{},FOOD:{},WOOD:{}};for(const o of JSON.parse(json).observations||[])for(const [k,id] of Object.entries(goods)){const v=+o[id]?.v;if(v>0&&/^\d{4}-\d\d-\d\d$/.test(o.d))out[k][o.d]=v}if(Object.keys(out.METALS).length<3)throw Error('Commodity index table changed');return out}
 const weekday=t=>![0,6].includes(new Date(t).getUTCDay());
 // The newest day a source should already have, given the hour (UTC) it publishes and how many business days it lags.
 export function expected(now,hour,lag=0){let t=now-hour*36e5;while(!weekday(t))t-=day;for(let i=0;i<lag;i++){do t-=day;while(!weekday(t))}return new Date(t).toISOString().slice(0,10)}
@@ -63,7 +69,12 @@ export async function refresh(p,get,now=Date.now(),wait=ms=>new Promise(r=>setTi
  for(const k of Object.keys(energy)){const x=m['h'+k]??={};if(x.tried&&now-x.tried<(x.error?6*36e5:23.5*36e5))continue;x.tried=now;try{const h=await get(url(k),x);if(h!=null)put(k,history(h));x.error=null;log.push(k+(h==null?' unchanged':' history'))}catch(e){x.error=String(e.cause?.code||e.message).slice(0,120);log.push(k+' failed: '+x.error)}await wait(700)}
  await ask('eia',expected(now,13,1),['WTI','BRENT'],30,async x=>{const h=await get(links.eia,x);if(h==null)return;for(const [k,{d,v}] of Object.entries(daily(h))){const l=s[k]?.[newest(k)];if(!l||Math.abs(v/l-1)<.4)put(k,{[d]:v})}});
  await ask('rates',expected(now,21),['Y10'],90,async x=>{const y=new Date(now).getUTCFullYear();if(!s.Y10)try{const o=yields(await get(links.rates(y-1),{}));put('Y10',o.ten);put('Y2',o.two)}catch{}const h=await get(links.rates(y),x);if(h!=null){const o=yields(h);put('Y10',o.ten);put('Y2',o.two)}});
- await ask('fx',expected(now,15.25),['USD'],60,async x=>{const h=await get(links.fx,x);if(h!=null)put('USD',Object.fromEntries(Object.entries(rates(h)).map(([d,r])=>[d,+dollar(r).toFixed(4)])))});
+ const quotes=h=>{const all=Object.entries(rates(h)).sort().slice(-520);put('USD',Object.fromEntries(all.map(([d,r])=>[d,+dollar(r).toFixed(4)])));for(const c of Object.keys(money)){const o=Object.fromEntries(all.map(([d,r])=>[d,worth(r,c)]).filter(([,v])=>v>0).map(([d,v])=>[d,+v.toPrecision(6)]));if(Object.keys(o).length)put(c,o)}};
+ // Two years of rates are fetched once, so currencies can be judged from day one. After that the short file is enough.
+ const long=m.fxAll??={};if(Object.keys(s.EUR||{}).length<400&&!(now-long.tried<12*36e5)){long.tried=now;try{quotes(await get(links.fxAll,{}));log.push('two years of exchange rates');long.error=null}catch(e){long.error=String(e.message).slice(0,120);log.push('exchange rate history failed: '+long.error)}}
+ await ask('fx',expected(now,15.25),['USD','EUR'],60,async x=>{const h=await get(links.fx,x);if(h!=null)quotes(h)});
+ // Weekly indexes: asked for once the last one is over a week old, then twice a day at most.
+ await ask('goods',new Date(now-8*day).toISOString().slice(0,10),['METALS'],180,async x=>{const h=await get(links.goods,x);if(h!=null)for(const [k,o] of Object.entries(indexes(h)))put(k,o)});
  if(s.Y10)s.TREASURY=bondIndex(s.Y10);
  return log;
 }
