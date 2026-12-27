@@ -65,10 +65,12 @@ export function snapshot(current,rows,now=Date.now(),pinList=[],whyFile=null){
  const b=reports.find(r=>complete(r)&&typeof r.brief==='string'&&r.brief.trim());
  return {releases:releases.filter(x=>waiting.has(x.id)),reports,pins,why,done:new Set(matching.map(x=>x.id)),ties,talk:talk.sort((a,b)=>a.at-b.at),brief:lead(reports,pins,why)||(b?{text:b.brief,at:b.at}:null)};
 }
-// Everything worth the lead's attention in one order: events and patterns together. Macro weight leads, but a story loses about a point an hour, so yesterday's news makes room for today's.
-export const weight=(r,now=Date.now())=>(r.impact?.score||0)-Math.max(0,Math.min(30,(now-r.posted)/36e5*.9));
+// Hours since a report first came out. Something still in force, like a flight limit with an end time, is not old news.
+export const age=(r,now=Date.now())=>r.ends>now?0:Math.max(0,(now-(r.posted??r.at))/36e5);
+// Everything worth the lead's attention in one order. Macro weight leads for the first hours, then a story falls fast: after a day even a top one gives way to fresh news of middling weight.
+export const weight=(r,now=Date.now())=>(r.impact?.score||0)-Math.min(55,Math.max(0,age(r,now)-2)*1.8);
 export function priorities(reports,pins=[],why={open:[]},now=Date.now()){
- const pinned=new Set(pins.map(p=>p.id)),list=[...reports.filter(r=>r.impact).map(r=>({kind:'report',id:r.id,title:r.title,at:r.posted,score:r.impact.score,level:r.impact.level,why:r.impact.why,track:r.track,s:weight(r,now)+(pinned.has(r.id)?4:0)})),...why.open.filter(p=>p.impact).map(p=>({kind:'why',id:p.id,title:p.title,at:p.since,score:p.impact,level:p.level,why:p.verdict,track:p.track,s:p.impact+2}))].sort((a,b)=>b.s-a.s),out=[];
+ const pinned=new Set(pins.map(p=>p.id)),list=[...reports.filter(r=>r.impact).map(r=>({kind:'report',id:r.id,title:r.title,at:r.posted,score:r.impact.score,level:r.impact.level,why:r.impact.why,track:r.track,s:weight(r,now)+(pinned.has(r.id)?4:0)})),...why.open.filter(p=>p.impact).map(p=>({kind:'why',id:p.id,title:p.title,at:p.since,score:p.impact,level:p.level,why:p.verdict,track:p.track,s:p.impact+2-Math.min(25,(now-p.since)/36e5*.6)}))].sort((a,b)=>b.s-a.s),out=[];
  for(const x of list)if(!out.some(y=>y.title.toLowerCase()===x.title.toLowerCase()))out.push(x);return out;
 }
 // Macro events and the calendar, checked before they are shown.
@@ -79,6 +81,7 @@ export function lead(reports,pins=[],why={open:[]}){
  const top=reports.filter(r=>r.level==='important'&&r.headline);if(!top.length&&!pins.length)return null;
  const held=top.filter(r=>r.delay>=60).sort((a,b)=>b.delay-a.delay),others=top.filter(r=>!(r.delay>=60)).filter(r=>!pins.includes(r)).sort((a,b)=>b.releasedAt-a.releasedAt),routes=others.filter(r=>/^Required route: /.test(r.headline)),rest=others.filter(r=>!routes.includes(r)).slice(0,3);
  const special=routes.filter(r=>/special operations/i.test(r.remarks||'')).length;
- const text=[main.length?'Most important now: '+main.map(x=>x.title).join('. ')+'.':'',!main.length&&pins.length?'Pinned: '+pins.slice(0,2).map(p=>p.title).join('. ')+(pins.length>2?'. And '+(pins.length-2)+' more':'')+'.':'',held.length?(held.length===1?'One airport has':held.length+' airports have')+' average delays of an hour or more: '+held.slice(0,4).map(r=>(r.place||r.title)+' ('+r.delay+' minutes)').join(', ')+(held.length>4?' and '+(held.length-4)+' more':'')+'.':'',rest.length?rest.map(r=>r.headline).join('. ')+'.':'',routes.length?routes.length+(routes.length===1?' high-priority required flight route is':' high-priority required flight routes are')+' in force.'+(special?' '+(special===routes.length?'All':special)+' cite special operations, with no further explanation.':''):''].filter(Boolean).join(' ');
+ const told=x=>{const r=x.kind==='report'&&reports.find(r=>r.id===x.id),h=r?Math.round(age(r)):0;return x.title+(h>=6?' ('+h+' hours old)':'')},stalest=main.length&&main.every(x=>{const r=reports.find(r=>r.id===x.id);return r&&age(r)>=12});
+ const text=[main.length?(stalest?'Nothing big is new. Still the most important: ':'Most important now: ')+main.map(told).join('. ')+'.':'',!main.length&&pins.length?'Pinned: '+pins.slice(0,2).map(p=>p.title).join('. ')+(pins.length>2?'. And '+(pins.length-2)+' more':'')+'.':'',held.length?(held.length===1?'One airport has':held.length+' airports have')+' average delays of an hour or more: '+held.slice(0,4).map(r=>(r.place||r.title)+' ('+r.delay+' minutes)').join(', ')+(held.length>4?' and '+(held.length-4)+' more':'')+'.':'',rest.length?rest.map(r=>r.headline).join('. ')+'.':'',routes.length?routes.length+(routes.length===1?' high-priority required flight route is':' high-priority required flight routes are')+' in force.'+(special?' '+(special===routes.length?'All':special)+' cite special operations, with no further explanation.':''):''].filter(Boolean).join(' ');
  return {text,held,rest,routes:routes.length,special,at:Math.max(...top.map(r=>r.at),...pins.map(p=>p.pin.at))};
 }
