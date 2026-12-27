@@ -35,6 +35,12 @@ Live: https://strmzr.github.io/Zaluea/ · main is authoritative. hosted-phone-ap
 - cloud/prices.mjs: EIA spot energy (public, daily page plus weekly history), Treasury yields, ECB rates. FRED bans automated reading and Stooq needs a key, so neither is used. No signup-free source allows automated company stock prices.
 - cloud/market.mjs + metrics.mjs: paper trading only. Never connect a broker. Story -> shock() -> judge() with related markets (measured by ridge regression over 120 days), trend, supply data. simulate() replays all orders, filling at the first close dated after the decision. paper.json holds orders, market.json is what the Paper tab shows. Metrics were checked against NumPy in cloud/market.test.mjs.
 
+## Emphasis and freshness (2026-12-26)
+
+- hosted/ink.mjs styles all text the agents write: bold for who, how much and how sure; italic for quotes and doubts; underline for dates and times. Limits per paragraph keep it useful. New agent text must go through it: `rich:` in el() or `ink(text)`. It builds text nodes, never HTML.
+- weight() in hosted/data.mjs orders the lead's list and the map tour: macro score minus 0.9 an hour, at most 30. Before this the top stories sat still all day.
+- Briefing shows "New in the last hour". Routine FAA notices are counted there, not listed. The map strip shows the newest report under the lead's line.
+
 ## Web search for the agents and the chat (2026-12-26)
 
 - cloud/news.mjs keeps the app's own headline index, news/YYYY-MM-DD.json on the data branch, nine days. Built from the GDELT 15-minute files already downloaded. Rows are [title, site, link, minutes since 1970, copies]. A one-time backfill samples the past eight days, one file per three hours, four files a run. It is a sample of world news, not all of it.
@@ -48,6 +54,7 @@ Live: https://strmzr.github.io/Zaluea/ · main is authoritative. hosted-phone-ap
 
 1. Unattended scheduling works since 2026-12-26 21:50 UTC. GitHub's own schedule never fired (many public reports of this in December 2026), so a free cron-job.org job named Meridian watcher starts the workflow every 3 minutes through workflow_dispatch. It signs in with the owner's fine-grained GitHub token (Actions on this repo only), stored only at cron-job.org. When the token expires the runs stop: the owner makes a new one and pastes it into that job. Never ask for the token, print it or commit it. Do not build a self-restarting workflow or leave the fork network.
 2. FAA wording, questions and the combined brief are done for the notice types seen on 2026-12-26 (cloud/plain.mjs). Left: a real cancellation, operations plans and hotline notices, and links across different publishers. Keep real quotes, source IDs, uncertainty and deadlines. Never infer military operations, intent, causes or destinations from coincidence. FAA #019 does not name Cuba. Reject stale, superseded, cancelled or unsupported claims. No invented coordinates. Preserve textContent, HTTP(S) only and AGPL attribution.
-3. Expand free no-signup global aviation, tanker and oil coverage. Live regional samples and delayed transit counts have different meanings. Keep usage low and prove freshness.
+3. Asked for by the owner for later (2026-12-26): full live internet searching for the agents and the chat, meaning any topic, any site, answers from the pages themselves. Today's search covers only GDELT headlines on macro topics for nine days, plus Wikipedia. Must stay at zero cost, with no key in the browser and no scraping of sites that forbid it.
+4. Expand free no-signup global aviation, tanker and oil coverage. Live regional samples and delayed transit counts have different meanings. Keep usage low and prove freshness.
 
 Node 24: run node --test meridian/test.mjs cloud/test.mjs cloud/market.test.mjs before every push. Check Actions and verify the data branch. Read only relevant files. No need to restore the upstream desktop dashboard.

@@ -65,9 +65,10 @@ export function snapshot(current,rows,now=Date.now(),pinList=[],whyFile=null){
  const b=reports.find(r=>complete(r)&&typeof r.brief==='string'&&r.brief.trim());
  return {releases:releases.filter(x=>waiting.has(x.id)),reports,pins,why,done:new Set(matching.map(x=>x.id)),ties,talk:talk.sort((a,b)=>a.at-b.at),brief:lead(reports,pins,why)||(b?{text:b.brief,at:b.at}:null)};
 }
-// Everything worth the lead's attention in one order: events and patterns together, heaviest macro weight first. Pins break ties.
+// Everything worth the lead's attention in one order: events and patterns together. Macro weight leads, but a story loses about a point an hour, so yesterday's news makes room for today's.
+export const weight=(r,now=Date.now())=>(r.impact?.score||0)-Math.max(0,Math.min(30,(now-r.posted)/36e5*.9));
 export function priorities(reports,pins=[],why={open:[]},now=Date.now()){
- const pinned=new Set(pins.map(p=>p.id)),half=2*day,list=[...reports.filter(r=>r.impact).map(r=>({kind:'report',id:r.id,title:r.title,at:r.posted,score:r.impact.score,level:r.impact.level,why:r.impact.why,track:r.track,s:r.impact.score-Math.min(12,(now-r.posted)/half*8)+(pinned.has(r.id)?4:0)})),...why.open.filter(p=>p.impact).map(p=>({kind:'why',id:p.id,title:p.title,at:p.since,score:p.impact,level:p.level,why:p.verdict,track:p.track,s:p.impact+2}))].sort((a,b)=>b.s-a.s),out=[];
+ const pinned=new Set(pins.map(p=>p.id)),list=[...reports.filter(r=>r.impact).map(r=>({kind:'report',id:r.id,title:r.title,at:r.posted,score:r.impact.score,level:r.impact.level,why:r.impact.why,track:r.track,s:weight(r,now)+(pinned.has(r.id)?4:0)})),...why.open.filter(p=>p.impact).map(p=>({kind:'why',id:p.id,title:p.title,at:p.since,score:p.impact,level:p.level,why:p.verdict,track:p.track,s:p.impact+2}))].sort((a,b)=>b.s-a.s),out=[];
  for(const x of list)if(!out.some(y=>y.title.toLowerCase()===x.title.toLowerCase()))out.push(x);return out;
 }
 // Macro events and the calendar, checked before they are shown.

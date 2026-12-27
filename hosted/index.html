@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#1a2a37">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='4' fill='%231a2a37'/%3E%3Cg fill='none' stroke='%23f3d58a' stroke-width='1.6'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M12 4v16M12 4c-5 4-5 12 0 16M12 4c5 4 5 12 0 16'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preload" href="fonts/barlow-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 <script>try{document.documentElement.dataset.theme=(t=>t==="auto"||!t?(t&&matchMedia("(prefers-color-scheme:light)").matches?"day":"dusk"):t)(localStorage.getItem("scheme"))}catch{}</script>
 </head><body data-view="map">
 <header id="top">
@@ -20,7 +20,7 @@
   <svg id="map" role="img" aria-label="World map of current reports"></svg>
   <svg id="frame" aria-hidden="true"></svg>
   <article id="pop" aria-live="polite"><header><span id="by"></span><button id="close" class="quiet icon" aria-label="Close report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><h2 id="head"></h2><p id="text"></p><p id="across"></p><div id="lead"></div><footer><span id="src"></span><button id="prev" class="quiet icon" aria-label="Previous report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button><button id="next" class="quiet icon" aria-label="Next report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button></footer></article>
-  <button id="strip"><b>Lead</b><span id="stripline">Waiting for the first reports</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5l6-6 6 6"/></svg></button>
+  <button id="strip"><b>Lead</b><span class="two"><span id="stripline">Waiting for the first reports</span><small id="fresh"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5l6-6 6 6"/></svg></button>
  </section>
  <section id="vbrief" class="page" aria-label="Briefing"><div id="bsub" class="sub"></div><div id="brief"></div></section>
  <section id="vagents" class="page" aria-label="Agents">
@@ -52,5 +52,5 @@
  <p class="soft">Reports come from public sources: the FAA, White House, Federal Reserve, US Energy Information Administration, GDACS, National Hurricane Center, Aviation Weather Center, IMF PortWatch, European Central Bank, Bank of England, Bank of Japan, Bank of Canada, BIS, WTO, US Federal Register, US Bureau of Economic Analysis, Panama Canal Authority, Taiwan Stock Exchange, Shanghai Metals Market, ANTARA, Agência Brasil, The Astana Times, AllAfrica, BBC, The Maritime Executive and <a href="https://www.gdeltproject.org/" target="_blank" rel="noopener noreferrer">The GDELT Project</a>. Map outlines are based on World Monitor, © Elie Habib, AGPL-3.0.</p>
 </dialog>
 <script src="world.js"></script>
-<script type="module" src="app.mjs?v=9"></script>
+<script type="module" src="app.mjs?v=10"></script>
 </body></html>

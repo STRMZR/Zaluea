@@ -40,3 +40,14 @@ test('chat search keeps only relevant results and says when it cannot look',asyn
  assert.deepEqual(terms('What happened with the Hormuz tanker?'),['hormuz','tanker']);const get=async u=>/githubusercontent/.test(u)?{ok:true,json:async()=>[['Iran seizes tanker near Hormuz strait','own.com','https://own.com/1',29700000,3]]}:/gdelt/.test(u)?{status:200,text:async()=>body([art('Hormuz tanker seized by Iran, crew safe','a.com'),art('Pizza prices rise in Rome this winter','b.com')])}:{json:async()=>({query:{pages:{1:{title:'Strait of Hormuz',extract:'A strait.',fullurl:'https://en.wikipedia.org/wiki/Strait_of_Hormuz'}}}})},r=await lookup('hormuz tanker',get);assert.equal(r.news[0].domain,'own.com');assert.ok(!r.news.some(n=>/Pizza/.test(n.title)));assert.equal(r.wiki.title,'Strait of Hormuz');
  const x=await lookup('hormuz tanker',async()=>{throw Error('blocked')});assert.match(x.note,/did not answer/);assert.equal(x.news.length,0);
 });
+
+import {marks} from '../hosted/ink.mjs';
+import {priorities} from '../hosted/data.mjs';
+test('emphasis keeps every word, marks each thing once and stays within limits',()=>{
+ const t="Most likely a delay in Florida and Florida. The FAA expects this until Dec 26, 7:59 PM Pacific. It says: “Fog in Cuba”. This is the lead's own conclusion; no source says it outright.",m=marks(t);assert.equal(m.map(x=>x[1]).join(''),t);
+ const of=k=>m.filter(x=>x[0]===k).map(x=>x[1]);assert.deepEqual(of('strong'),['Most likely','Florida','FAA']);assert.deepEqual(of('u'),['Dec 26, 7:59 PM Pacific']);assert.equal(of('em')[0],'“Fog in Cuba”');assert.equal(of('em').length,2);
+ assert.ok(marks('1% 2% 3% 4% 5% 6% 7%').filter(x=>x[0]).length<=4);assert.deepEqual(marks('<b>x</b>'),[['','<b>x</b>']]);
+});
+test('a fresh major story passes an older one that scores a little higher',()=>{
+ const n=Date.now(),r=(id,score,h)=>({id,title:id,posted:n-h*36e5,impact:{score,level:'Major',why:''}});assert.deepEqual(priorities([r('morning',95,16),r('now',91,1),r('small',30,0)],[],{open:[]},n).map(x=>x.id),['now','morning','small']);
+});

@@ -1,10 +1,11 @@
 // Paper trading: a pretend-money account, why it did or did not trade, and how it is doing. AGPL-3.0-only.
-import {safeURL} from './data.mjs?v=9';
+import {safeURL} from './data.mjs?v=10';
+import {ink} from './ink.mjs?v=10';
 const el=(t,p={},...k)=>{const n=document.createElement(t);Object.assign(n,p);n.append(...k.filter(x=>x!=null&&x!==false));return n},NS='http://www.w3.org/2000/svg',sv=(t,a,...k)=>{const n=document.createElementNS(NS,t);for(const x in a)n.setAttribute(x,a[x]);n.append(...k);return n};
 const usd=(x,sign)=>x==null?'':(x<0?'−':sign&&x>0?'+':'')+'$'+Math.abs(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),pct=(x,sign=true)=>x==null?'':(x<0?'−':sign&&x>0?'+':'')+Math.abs(x)+'%',tone=x=>x>0?'up':x<0?'dn':'',date=d=>new Date(d.length===10?d+'T12:00Z':d).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'}),when=t=>new Date(t).toLocaleString('en-US',{timeZone:'America/Los_Angeles',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}),price=(v,u)=>u==='index'?v.toFixed(2):'$'+v.toFixed(2)+u.slice(1);
 const link=(u,t)=>safeURL(u)?el('a',{href:safeURL(u),target:'_blank',rel:'noopener noreferrer',textContent:t}):null;
 const fold=(title,right,sub,cls,...body)=>el('details',{},el('summary',{},el('b',{textContent:title}),el('span',{className:cls||''},...[right||''].flat()),sub&&el('small',{textContent:sub})),el('div',{className:'in'},...body));
-const p=(t,c)=>t?el('p',{textContent:t,className:c||''}):null,none=t=>p(t,'none'),sec=(t,note)=>el('div',{className:'sec'},el('h2',{textContent:t}),note&&el('span',{textContent:note}));
+const p=(t,c)=>t?el('p',{className:c||''},...ink(t)):null,none=t=>p(t,'none'),sec=(t,note)=>el('div',{className:'sec'},el('h2',{textContent:t}),note&&el('span',{textContent:note}));
 // A bar from the middle: right helps the price or company, left hurts it.
 const bar=(name,v,why)=>{const b=el('div',{className:'pull'},el('span',{textContent:name}),el('i'),why&&el('small',{textContent:why})),i=b.querySelector('i'),w=Math.min(1,Math.abs(v))*50;i.style.setProperty('--w',w+'%');i.style.setProperty('--l',(v<0?50-w:50)+'%');i.style.setProperty('--c',v<0?'var(--loss)':'var(--gain)');i.setAttribute('role','img');i.setAttribute('aria-label',v>.05?'helps':v<-.05?'hurts':'neutral');return b};
 const blank=v=>v==null||v==='',table=rows=>el('table',{},el('tbody',{},...rows.map(([n,v,why])=>el('tr',{},el('td',{},n,why&&el('small',{textContent:why})),el('td',{textContent:blank(v)?'Not yet':v,className:blank(v)?'na':''})))));
