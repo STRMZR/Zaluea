@@ -63,13 +63,21 @@ export function snapshot(current,rows,now=Date.now(),pinList=[],whyFile=null){
  const why=findings(whyFile,now);talk.push(...why.talk);
  for(const p of why.open)if(p.kind==='airports'){const m=p.members.filter(m=>ids.has(m.id));for(const x of m){const r=reports.find(r=>r.id===x.id);r.cause={id:p.id,title:p.title,text:p.verdict}}for(let i=1;i<m.length;i++)ties.push({a:m[i-1].id,b:m[i].id,why:p.title+'.'})}
  const b=reports.find(r=>complete(r)&&typeof r.brief==='string'&&r.brief.trim());
- return {releases:releases.filter(x=>waiting.has(x.id)),reports,pins,why,done:new Set(matching.map(x=>x.id)),ties,talk:talk.sort((a,b)=>a.at-b.at),brief:lead(reports,pins)||(b?{text:b.brief,at:b.at}:null)};
+ return {releases:releases.filter(x=>waiting.has(x.id)),reports,pins,why,done:new Set(matching.map(x=>x.id)),ties,talk:talk.sort((a,b)=>a.at-b.at),brief:lead(reports,pins,why)||(b?{text:b.brief,at:b.at}:null)};
 }
+// Everything worth the lead's attention in one order: events and patterns together, heaviest macro weight first. Pins break ties.
+export function priorities(reports,pins=[],why={open:[]},now=Date.now()){
+ const pinned=new Set(pins.map(p=>p.id)),half=2*day,list=[...reports.filter(r=>r.impact).map(r=>({kind:'report',id:r.id,title:r.title,at:r.posted,score:r.impact.score,level:r.impact.level,why:r.impact.why,track:r.track,s:r.impact.score-Math.min(12,(now-r.posted)/half*8)+(pinned.has(r.id)?4:0)})),...why.open.filter(p=>p.impact).map(p=>({kind:'why',id:p.id,title:p.title,at:p.since,score:p.impact,level:p.level,why:p.verdict,track:p.track,s:p.impact+2}))].sort((a,b)=>b.s-a.s),out=[];
+ for(const x of list)if(!out.some(y=>y.title.toLowerCase()===x.title.toLowerCase()))out.push(x);return out;
+}
+// Macro events and the calendar, checked before they are shown.
+export function ledger(f){const T=x=>typeof x==='string'?x:'',ok=e=>T(e?.title)&&Number.isFinite(e.at)&&T(e.track),moves=m=>(Array.isArray(m)?m:[]);return {at:f?.at||0,events:(Array.isArray(f?.events)?f.events:[]).filter(e=>ok(e)&&T(e.id)&&['Major','Significant','Minor'].includes(e.level)).map(e=>({...e,place:T(e.place),region:T(e.region)||'Global',why:T(e.why),url:safeURL(e.url),moves:moves(e.moves).filter(m=>T(m?.name)&&[1,-1].includes(m.dir))})),upcoming:(Array.isArray(f?.upcoming)?f.upcoming:[]).filter(ok).map(e=>({...e,why:T(e.why),url:safeURL(e.url),moves:moves(e.moves).filter(m=>typeof m==='string')}))}}
 // The lead's combined brief: longest delays first, then the newest other important reports, using the managers' own headlines.
-export function lead(reports,pins=[]){
+export function lead(reports,pins=[],why={open:[]}){
+ const main=priorities(reports,pins,why).filter(x=>x.level!=='Minor').slice(0,3);
  const top=reports.filter(r=>r.level==='important'&&r.headline);if(!top.length&&!pins.length)return null;
  const held=top.filter(r=>r.delay>=60).sort((a,b)=>b.delay-a.delay),others=top.filter(r=>!(r.delay>=60)).filter(r=>!pins.includes(r)).sort((a,b)=>b.releasedAt-a.releasedAt),routes=others.filter(r=>/^Required route: /.test(r.headline)),rest=others.filter(r=>!routes.includes(r)).slice(0,3);
  const special=routes.filter(r=>/special operations/i.test(r.remarks||'')).length;
- const text=[pins.length?'Pinned: '+pins.slice(0,2).map(p=>p.title).join('. ')+(pins.length>2?'. And '+(pins.length-2)+' more':'')+'.':'',held.length?(held.length===1?'One airport has':held.length+' airports have')+' average delays of an hour or more: '+held.slice(0,4).map(r=>(r.place||r.title)+' ('+r.delay+' minutes)').join(', ')+(held.length>4?' and '+(held.length-4)+' more':'')+'.':'',rest.length?rest.map(r=>r.headline).join('. ')+'.':'',routes.length?routes.length+(routes.length===1?' high-priority required flight route is':' high-priority required flight routes are')+' in force.'+(special?' '+(special===routes.length?'All':special)+' cite special operations, with no further explanation.':''):''].filter(Boolean).join(' ');
+ const text=[main.length?'Most important now: '+main.map(x=>x.title).join('. ')+'.':'',!main.length&&pins.length?'Pinned: '+pins.slice(0,2).map(p=>p.title).join('. ')+(pins.length>2?'. And '+(pins.length-2)+' more':'')+'.':'',held.length?(held.length===1?'One airport has':held.length+' airports have')+' average delays of an hour or more: '+held.slice(0,4).map(r=>(r.place||r.title)+' ('+r.delay+' minutes)').join(', ')+(held.length>4?' and '+(held.length-4)+' more':'')+'.':'',rest.length?rest.map(r=>r.headline).join('. ')+'.':'',routes.length?routes.length+(routes.length===1?' high-priority required flight route is':' high-priority required flight routes are')+' in force.'+(special?' '+(special===routes.length?'All':special)+' cite special operations, with no further explanation.':''):''].filter(Boolean).join(' ');
  return {text,held,rest,routes:routes.length,special,at:Math.max(...top.map(r=>r.at),...pins.map(p=>p.pin.at))};
 }
