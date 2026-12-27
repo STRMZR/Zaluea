@@ -1,9 +1,9 @@
 // Meridian phone app. Reads what the public watcher publishes. AGPL-3.0-only.
-import {ledger,priorities,snapshot,safeURL,weight} from './data.mjs?v=10';
-import {paper} from './paper.mjs?v=10';
-import {handoff,reply} from './chat.mjs?v=10';
-import {lookup} from './web.mjs?v=10';
-import {ink} from './ink.mjs?v=10';
+import {ledger,priorities,snapshot,safeURL,weight} from './data.mjs?v=11';
+import {paper} from './paper.mjs?v=11';
+import {handoff,reply} from './chat.mjs?v=11';
+import {lookup} from './web.mjs?v=11';
+import {ink} from './ink.mjs?v=11';
 const $=q=>document.querySelector(q),still=matchMedia('(prefers-reduced-motion:reduce)').matches,FRESH=72*36e5,day=864e5;
 // Top row: what moves and what is made. Bottom row: what governments, banks, factories and nature do.
 const topics=[['air','Airspace'],['ships','Shipping'],['oil','Energy'],['metals','Metals'],['food','Food'],['security','Security'],['policy','Government'],['economy','Economy'],['industry','Industry'],['storms','Disasters']].map(([id,name])=>({id,name}));
@@ -179,7 +179,7 @@ function render(){if(!cache)return briefing();const prev=new Map(reports.map(r=>
  expiry=Math.min(Infinity,...releases.map(r=>Math.min(r.ends||Infinity,r.posted+(r.track==='airspace'&&!r.ends?432e5:FRESH))),...reports.map(r=>r.pin?r.pin.until:Math.min(r.ends||Infinity,r.posted+(r.track==='airspace'&&!r.ends?432e5:r.level==='important'?FRESH:day))));
  const all=shown(),fresh=all.filter(r=>prev.get(r.id)!==r.at),keep=all.find(r=>r.id===cur?.id);$('#stripline').textContent=headline();{const x=arrived(6*36e5).news.sort((a,b)=>b.at-a.at)[0];$('#fresh').textContent=x?'Newest, '+ago(x.at).toLowerCase()+(ago(x.at)==='Now'?'':' ago')+': '+x.title:''}
  if(closed)cur=null;else if(!keep||fresh.length&&prev.size&&Date.now()-touch>20000&&onMap()){cur=null;const best=tour().filter(r=>r.lat!=null),first=(prev.size&&best.find(r=>fresh.includes(r)&&hot(r)))||best[0]||all[0];if(first){open(first);since=Date.now()}}else{cur=keep;fill(cur)}
- briefing();draw();agents();trade();if(!log.length||!$('#talk').children.length)chat();if(onAgents()&&!sending&&fresh.length&&prev.size){sendQ=fresh.slice(0,12).reverse();landed=all.length-sendQ.length;void pump()}}
+ briefing();draw();agents();trade();if(!log.length||!$('#talk').querySelector('.it'))chat();if(onAgents()&&!sending&&fresh.length&&prev.size){sendQ=fresh.slice(0,12).reverse();landed=all.length-sendQ.length;void pump()}}
 function status(){document.body.classList.toggle('live',live&&!failed);$('#go').disabled=false;$('#go').textContent=live?'Pause':'Resume';const m=cache?Math.round((Date.now()-cache[0].at)/6e4):0;$('#state').textContent=!live?'Paused':failed?'Reconnecting':!cache?'Connecting':m>30?'Delayed since '+clock(cache[0].at):m<1?'Live, just now':'Live, '+m+' min ago'}
 async function tick(){if(document.hidden)return;if(cache&&Date.now()>=expiry)render();
  if(live&&!working&&Date.now()>=next){working=true;try{const p=await Promise.all([read('current'),read('reports'),read('pins').catch(()=>[]),read('market').catch(()=>null),read('why').catch(()=>null),read('health').catch(()=>null)]);if(live&&(!cache||p[0].at>=cache[0].at)){snapshot(p[0],p[1]);const changed=!cache||p[0].at!==cache[0].at;cache=p;if(p[3]&&p[3].at!==market?.at)market=p[3];health=p[5]||health;if(changed)render();failed=false;$('#note').textContent='';if(p[0].at!==ledgeTry){ledgeTry=p[0].at;read('events').then(f=>{ledge=ledger(f);if(view()==='brief'||onMap())briefing();if(!log.length)chat()}).catch(()=>{ledgeTry=0})}}}catch{failed=true;$('#note').textContent='The last refresh failed. It will try again by itself.'}finally{working=false;next=Date.now()+Number($('#pace').value)*1000}}
