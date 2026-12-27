@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import {kept,owner,weigh} from './macro.mjs';
 import {digest} from '../meridian/track.mjs';
-import {named,point,region} from './world.mjs';
+import {point,region,where} from './world.mjs';
 import {shock,label} from './market.mjs';
 import {bea,upcoming} from './sources.mjs';
 import {safeURL} from '../hosted/data.mjs';
@@ -11,7 +11,7 @@ export const effects=r=>Object.entries(shock(r)?.m||{}).filter(([,v])=>Math.abs(
 export function record(old=[],reports=[],now=Date.now()){
  const by=new Map(old.map(e=>[e.id,e]));
  for(const r of reports){
-  if(['FAA routing','Airport disruptions'].includes(r.role)||/^Green/.test(r.title))continue;const w=weigh(r),places=named(r.title),p=places[0]?point(places[0].name):r.home?point(r.home):null,was=by.get(r.id),title=String(r.headline||r.title).slice(0,200);
+  if(['FAA routing','Airport disruptions'].includes(r.role)||/^Green/.test(r.title))continue;const w=weigh(r),spot=where(r.title),p=spot?point(spot.name):r.home?point(r.home):null,was=by.get(r.id),title=String(r.headline||r.title).slice(0,200);
   const lat=p?.lat??r.lat,lon=p?.lon??r.lon;by.set(r.id,{id:r.id,title,url:safeURL(r.url),role:r.role,track:owner(r,{'Central bank':'economy','Official statements':'economy','Sanctions and export controls':'policy','Company data':'industry','Canal notices':'vessels'}[r.role]||r.track),place:p?.place||r.place||'',region:region(lat,lon),at:r.releasedAt,seen:was?.seen||now,score:w.score,level:w.level,why:w.why,moves:effects(r)});
  }
  // The same story from two feeds is kept once, with the higher score.

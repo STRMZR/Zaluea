@@ -19,7 +19,7 @@ const filler=/^(?:SEE (?:THE )?DYNAMIC LIST|(?:EXTENDS\/)?REPLACES|EXTENDS|FOR F
 // One unbroken stretch of the source, starting at the first sentence that says something.
 const excerpt=m=>{const s=m.match(/[^.!?]+[.!?]*\s*/g)||[],i=s.findIndex(x=>!filler.test(x.trim()));if(i<0)return '';let out=s[i];for(const x of s.slice(i+1)){if(out.length+x.length>260||filler.test(x.trim()))break;out+=x}return out.trim().slice(0,600)};
 export function plain(r){
- const t=r.title||'',m=r.remarks||'',until=r.ends?' In effect until '+time(r.ends)+'.':'',said=r.by==='qwen'&&r.report&&m.includes(r.report)&&!filler.test(r.report)?r.report:excerpt(m);
+ const t=(r.title||'').replace(/\s*[-–]\s*(?:Xinhua|Reuters|AP|AFP|Bloomberg)\s*$/i,''),m=r.remarks||'',until=r.ends?' In effect until '+time(r.ends)+'.':'',said=r.by==='qwen'&&r.report&&m.includes(r.report)&&!filler.test(r.report)?r.report:excerpt(m);
  if(r.role==='FAA routing'){
   const code=t.match(/^(\w+) · /)?.[1],body=t.replace(/^\w+ · /,''),avg=+(m.match(/Average delay: (\d+)/)?.[1]||0),max=+(m.match(/Maximum delay: (\d+)/)?.[1]||0),why=reason(m.match(/Reason: ([^.]*)/)?.[1]),proposed=/\bPROPOSED\b/.test(t);
   const note=m.match(/Comments: (.*)$/)?.[1],tail=(why?' Reason given: '+why+'.':'')+(avg?' Average delay '+span(avg)+(max?', longest '+span(max):'')+'.':'')+(until||' No end time was published.')+quote(note?.length>30?note:'');
@@ -56,7 +56,7 @@ export function plain(r){
 const urgent=(r,p)=>r.priority>=2||p.stop||p.delay>=60;
 // Adds wording, plus questions and links that a source field can answer.
 export function present(reports,items){
- const rows=reports.map(r=>({r,p:plain(r)})),status=new Map(items.filter(x=>x.role==='Airport disruptions').map(x=>[x,plain(x)]).filter(([,p])=>p.status).map(([x,p])=>[p.code,{x,p}])),here=new Set(reports.map(r=>r.id));
+ const rows=reports.map(r=>({r,p:plain(r)})),status=new Map(items.filter(x=>x.role==='Airport disruptions').map(x=>[x,plain(x)]).filter(([,p])=>p.status).map(([x,p])=>[p.code,{x,p}])),here=new Set(reports.map(r=>r.id)),spots=new Map(items.filter(x=>x.area).map(x=>[x.id,{place:x.place,lat:x.lat,lon:x.lon,area:true}]));
  return rows.map(({r,p})=>{
   const talk=[],links=[];
   if(r.was?.num){const kept=!r.was.ends||!r.ends||r.was.ends===r.ends;talk.push({from:'lead',to:r.track,q:'What changed from FAA advisory '+r.was.num+'?',a:(r.was.basis==='same name'?'It has the same name, so it appears to replace it. ':'It replaces it. ')+(kept?'The published end time did not change.':'The end time moved from '+time(r.was.ends)+' to '+time(r.ends)+'.')})}
@@ -66,6 +66,6 @@ export function present(reports,items){
    talk.push({from:'lead',to:r.track,q:'I want “'+r.title.slice(0,110)+'” read in full. What stands out?',a:'“'+a.quote+'”',at:a.at,done:a.at+1},{from:'lead',to:r.track,q:'I read it too. Does it say '+a.ask+'?',a:a.reply?'Yes: “'+a.reply+'”':a.open?'It touches on that. Open the source for the wording.':'I found nothing on that in the article.',at:a.at+2,done:a.at+3});
    review='Read in full by the manager and the lead.'+(a.reply?' On '+a.ask+': “'+a.reply+'”':'')+' This is one publisher\'s account.';
   }
-  return {...r,track:owner(r,r.track),review,headline:p.headline.slice(0,140),text:p.text.slice(0,900),...(p.where?{place:p.where}:{}),delay:p.delay,level:urgent(r,p)?'important':'routine',impact:weigh({...r,delay:p.delay||p.status}),links,talk:talk.map(m=>({url:r.url,...m,ref:r.id,at:m.at||r.at,done:m.done||r.at+1}))};
+  return {...r,...spots.get(r.id),track:owner(r,r.track),review,headline:p.headline.slice(0,140),text:p.text.slice(0,900),...(p.where?{place:p.where}:{}),delay:p.delay,level:urgent(r,p)?'important':'routine',impact:weigh({...r,delay:p.delay||p.status}),links,talk:talk.map(m=>({url:r.url,...m,ref:r.id,at:m.at||r.at,done:m.done||r.at+1}))};
  });
 }

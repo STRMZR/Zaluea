@@ -21,3 +21,6 @@ export function region(lat,lon){
  if(lat>=36&&lon<=60||lat>56&&lon<=70)return 'Europe';if(lat<37&&lon<=52)return 'Africa';return 'Asia-Pacific';
 }
 export const point=n=>{const x=N.find(r=>r[0]===n);return x&&{place:n,lat:x[2],lon:x[3]}};
+// Where a story happens. When a big power comes first and another place follows, the story is usually about the second: "Russian drone enters Polish airspace", "US imposes tariffs on Mexico".
+const actors=new Set(['United States','Russia','China','Iran','Israel','European Union']);
+export function where(t){const n=named(t);return n.length>1&&actors.has(n[0].name)?n.find(x=>!actors.has(x.name))||n[0]:n[0]||null}

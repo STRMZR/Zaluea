@@ -37,7 +37,7 @@ async function main(dir){
  const load=(f,d)=>{try{return JSON.parse(fs.readFileSync(dir+'/'+f,'utf8'))}catch{return d}},store=(f,v)=>fs.writeFileSync(dir+'/'+f,JSON.stringify(v));
  const format=2; // Raise when parsing changes, so old text is not re-queued as updates.
  let state=load('state.json',{}),queue=load('queue.json',[]);if(state.format!==format){state={format,sources:{},history:{},seen:{}};queue=[]}
- const agent=url=>({'User-Agent':'MeridianPersonal/1.0',...(url.includes('digitraffic.fi')?{'Digitraffic-User':'MeridianPersonal/1.0'}:{})}),parser=3; // Raise parser when a feed is read differently, so unchanged pages are read again.
+ const agent=url=>({'User-Agent':'MeridianPersonal/1.0',...(url.includes('digitraffic.fi')?{'Digitraffic-User':'MeridianPersonal/1.0'}:{})}),parser=4; // Raise parser when a feed is read differently, so unchanged pages are read again.
  let asked=0,saved=0;
  // Sends back the tag a source gave last time, so an unchanged page costs it almost nothing. Returns null when nothing changed.
  async function get(url,s){
