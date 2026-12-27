@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {reviews} from '../hosted/data.mjs';
-import {material,others,stamp,trim,write} from './write.mjs';
+import {checked,material,others,stamp,trim,write} from './write.mjs';
 const now=Date.now(),H=36e5,r=(id,o={})=>({id,track:'vessels',role:'Shipping coverage',title:'Oil tanker hit by drone off Yemen, crew safe',text:'Reported by 2 outlets.',remarks:'',url:'https://a.com/'+id,posted:now-H,releasedAt:now-H,at:now,level:'important',impact:{score:80,level:'Major',why:'Attack on shipping.'},...o}),view=reports=>({reports,pins:[],why:{open:[]},ties:[]});
 const good={review:'A drone hit an oil tanker off Yemen and the crew is safe. Ships carry oil past there.',unknown:'The release does not name the ship.',brief:'A drone hit an oil tanker off Yemen. The crew is safe, and no other report is linked to it yet.',watch:'Look for the name of the ship.'};
 test('every release is reviewed by the model once, biggest first, and again only when it changes',async()=>{
@@ -24,4 +24,8 @@ test('a manager sees the source text and other outlets on the same event only',(
 test('the app shows only complete, recent reviews',()=>{
  const r=reviews({model:'Q',at:now,byId:{a:{text:'Fine.',unknown:'When.',at:now,read:'article'},b:{rejected:['x'],at:now},c:{text:5,at:now},d:{text:'From the future',at:now+9e6}},lead:{text:'Old',at:now-4*H}});
  assert.deepEqual([...r.byId.keys()],['a']);assert.equal(r.byId.get('a').read,true);assert.equal(r.lead,null);assert.equal(reviews(null).byId.size,0);
+});
+test('the word for a people is fine when the source names the country, another country is not',async()=>{
+ const ask=t=>checked({ask:async()=>({review:t})},'','Headline: Iran says two oil tankers caught fire',['review']);
+ assert.ok((await ask('Two oil tankers caught fire, according to Iranian officials there.')).review);assert.ok((await ask('Two oil tankers caught fire, according to Turkish officials there.')).rejected);
 });

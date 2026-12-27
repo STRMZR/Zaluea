@@ -39,8 +39,8 @@ export async function checked(ai,system,input,fields,{extra='',count=6,maxTokens
   const out=await ai.ask(system,input+(bad.length?'\n\nYour last draft used things that the material does not say: '+bad.join(', ')+'. Write it again without those words or claims.':''),S(fields),{maxTokens,temperature:i?.1:.3});
   const r=Object.fromEntries(fields.map(k=>[k,one(out?.[k])]));
   const said=Object.values(r).join(' '),low=input.toLowerCase(),here=new Set(named(input).map(n=>n.name.toLowerCase()));
-  // "Poland" is fine when the source says "Polish".
-  bad=unsupported(said,facts,{places,count,extra}).filter(b=>{const m=b.match(/^(?:place|name) (.+)$/)?.[1].toLowerCase();return !m||!here.has(m)&&!low.includes(m.slice(0,5))});
+  // "Poland" is fine when the source says "Polish", and "Iranian" when it says "Iran".
+  bad=unsupported(said,facts,{places,count,extra}).filter(b=>{const m=b.match(/^(?:place|name) (.+)$/)?.[1];return !m||!here.has(m.toLowerCase())&&!low.includes(m.toLowerCase().slice(0,5))&&!named(m).some(n=>here.has(n.name.toLowerCase()))});
   for(const [w] of r[fields[0]].matchAll(puff))if(!low.includes(w.toLowerCase())&&!bad.includes('judgement "'+w.toLowerCase()+'"'))bad.push('judgement "'+w.toLowerCase()+'"');
   if(r[fields[0]].length<min)bad.push('too short');
   if(!bad.length)return r;
