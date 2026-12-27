@@ -144,7 +144,7 @@ export function fade(o,v,series,{seen=true,lasting=''}={},R=rules){
 // Replays every order against closing prices. Orders fill at the first close dated after the decision, so hindsight cannot leak in.
 export function simulate(orders,S,start,now=Date.now(),R=rules){
  const mk=[...new Set(orders.map(o=>o.k))],from=nyDate(start),cal=[...new Set(['WTI','BRENT','USD','TREASURY',...mk].flatMap(k=>days(S[k]).filter(d=>d>from)))].sort(),open=[],closed=[],curve=[];
- let cash=R.start,costs=0;const px={},todo=[...orders].sort((a,b)=>a.at-b.at);
+ let cash=R.start,costs=0;const px={},todo=orders.filter(o=>!o.cancel).sort((a,b)=>a.at-b.at);
  for(const d of cal){
   for(const p of [...open]){
    const v=S[p.k][d];if(v==null)continue;p.days++;px[p.k]=v;const r=p.dir*(v/p.entry-1);p.r=r;p.mark=v;p.markDate=d;p.best=Math.max(p.best,r);p.worst=Math.min(p.worst,r);
@@ -177,7 +177,7 @@ export function events(reports,pins,now=Date.now()){const held=new Set(pins.map(
 // Raise this when stories are read differently, so skips made under the old rules are judged again.
 const reading=2;
 // One pass: study markets, judge each new story once per new price, place pretend orders, then score everything.
-export function run({paper,prices,state,reports,pins,why=null,now=Date.now()}){
+export function run({paper,prices,state,reports,pins,why=null,search=null,now=Date.now()}){
  // What the lead concluded about the oil move decides how much oil stories count, and whether the move is likely to last.
  const oilMove=(why?.open||[]).find(p=>p.id==='prices:oil'),threat=oilMove?.causes.find(c=>/Middle East/.test(c.name))?.label,firm=oilMove&&/^(?:Stated|Likely)$/.test(oilMove.label)?oilMove.best.toLowerCase():'';
  const b=paper?.v===1?paper:{v:1,start:now,orders:[],log:[],news:[]},S=prices.series||{},ctx=context(state,reports,pins,S,now,why),views=Object.fromEntries(Object.keys(book).map(k=>[k,study(k,S,ctx)]).filter(([,v])=>v));
@@ -187,15 +187,19 @@ export function run({paper,prices,state,reports,pins,why=null,now=Date.now()}){
  for(const [code,k,sg] of [['WCESTUS1','WTI',-1],['WGTSTUS1','GASOLINE',-1],['WDISTUS1','DIESEL',-1]]){const x=ctx.stocks[code],rel=x&&Date.parse(x.release);if(x&&Math.abs(x.surprise??0)>=1.5&&now-(rel||Date.parse(x.day)+5*day)<3*day)stories.push({id:'EIA-'+code+'-'+x.day,title:x.name+' stocks '+(x.delta>0?'rose ':'fell ')+Math.abs(x.delta/1000).toFixed(1)+'M barrels, far from usual for the season',url:'https://www.eia.gov/petroleum/supply/weekly/',at:now,out:rel||undefined,s:1,x:{scene:'Unusual US stock change',why:x.delta<x.usual?'Less in storage than usual for the season points to tight supply.':'More in storage than usual for the season points to weak demand or ample supply.',m:{[k]:clamp(sg*x.surprise/2.5)}},from:'Official data'})}
  // Prices arrive one to several days late, so a story is kept until three closes that include it have been judged. Without this, weekend news was dropped before it could ever count as priced in.
  const live=new Set(stories.map(s=>s.id));b.watch=(b.watch||[]).filter(w=>now-(w.out??w.at)<9*day&&!live.has(w.id));stories.push(...b.watch);b.watch=stories.filter(s=>s.x&&Object.values(s.x.m).some(v=>Math.abs(v*s.s)>=.4)&&now-(s.out??s.at)<9*day).map(({id,title,url,at,out,s,x,from})=>({id,title,url,at,out,s,x,from})).slice(0,60);
+ // A claim that someone in a position to know disputes counts for 60%. An order that has not filled yet is cancelled if that leaves the news too weak, before any new price is seen.
+ for(const s of stories){const d=search?.done?.['ev:'+s.id]?.denial;if(d)s.disputed={title:String(d.title).slice(0,160),domain:d.domain}}
+ const part=s=>s.disputed?.6:1;
+ for(const o of b.orders){const s=stories.find(s=>s.id===o.id&&s.disputed);if(!s||o.cancel||!sim.waiting.some(w=>w.id===o.id&&w.k===o.k)||Math.abs((s.x?.m[o.k]||0)*s.s*part(s))>=.4)continue;o.cancel={at:now,why:'The claim behind it is disputed: '+s.disputed.title};for(const l of b.log)if(l.id===o.id&&!l.no)l.no='Cancelled before it filled. The claim behind it is disputed.';sim=simulate(b.orders,S,b.start,now)}
  const closes=(k,s)=>days(S[k]).filter(d=>d>nyDate(s.out??s.at)).length;
  for(const s of stories){
   if(!s.x)continue;
-  const oily=/Middle East|oil producers|Oil supply/.test(s.x.scene),tilt=!oily||!threat?1:/Stated|Likely/.test(threat)?1.15:threat==='Unlikely'?.8:1,cause=tilt===1?'':tilt>1?'The lead thinks threats like this are driving oil prices now, so it counts for more.':'The lead does not think threats like this are driving oil prices now, so it counts for less.';
+  const oily=/Middle East|oil producers|Oil supply/.test(s.x.scene),tilt=!oily||!threat?1:/Stated|Likely/.test(threat)?1.15:threat==='Unlikely'?.8:1,cause=(s.disputed?'Another report disputes this, so it counts for 60%: “'+s.disputed.title+'” ('+s.disputed.domain+'). ':'')+(tilt===1?'':tilt>1?'The lead thinks threats like this are driving oil prices now, so it counts for more.':'The lead does not think threats like this are driving oil prices now, so it counts for less.');
   const main=Object.entries(s.x.m).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))[0];
   // Every story with a guess is scored later against what prices really did, traded or not.
   if(main&&!b.news.some(n=>n.id===s.id||n.k===main[0]&&n.scene===s.x.scene&&now-n.at<2*day)&&Math.abs(main[1])>=.15)b.news.push({id:s.id,title:s.title,url:safe(s.url),at:now,k:main[0],dir:Math.sign(main[1]),scene:s.x.scene});
   if(b.orders.some(o=>o.id===s.id))continue;
-  const opts=Object.entries(s.x.m).filter(([k])=>views[k]).map(([k,m])=>judge(k,clamp(m*s.s*tilt),views[k])).map(o=>o.priced?fade(o,views[o.k],S[o.k],{seen:closes(o.k,s)>0,lasting:oil.includes(o.k)?firm:''}):o),stamp=opts.map(o=>views[o.k].date).sort().at(-1)||'';for(const o of opts)if(!o.no&&!o.style&&closes(o.k,s)>1)o.no='The news is already in several days of prices, so it is too late to follow.';
+  const opts=Object.entries(s.x.m).filter(([k])=>views[k]).map(([k,m])=>judge(k,clamp(m*s.s*tilt*part(s)),views[k])).map(o=>o.priced?fade(o,views[o.k],S[o.k],{seen:closes(o.k,s)>0,lasting:oil.includes(o.k)?firm:''}):o),stamp=opts.map(o=>views[o.k].date).sort().at(-1)||'';for(const o of opts)if(!o.no&&!o.style&&closes(o.k,s)>1)o.no='The news is already in several days of prices, so it is too late to follow.';
   if(!opts.length||b.log.some(l=>l.id===s.id&&l.stamp===stamp&&l.rv===reading))continue;
   opts.sort((a,b)=>!!a.no-!!b.no||Math.abs(b.total)-Math.abs(a.total));const pick=opts[0],v=views[pick.k];let no=pick.no,z={};
   if(!no&&now-Date.parse(v.date)>rules.fresh*(v.weekly?2.5:1)*day)no='Prices are too old to judge.';
@@ -221,7 +225,7 @@ export function newsCheck(news,S){
 }
 if(process.argv[1]===new URL(import.meta.url).pathname){
  const dir=process.argv[2]||'data',load=(f,d)=>{try{return JSON.parse(fs.readFileSync(dir+'/'+f,'utf8'))}catch{return d}},save=(f,v)=>fs.writeFileSync(dir+'/'+f,JSON.stringify(v));
- const {paper,market}=run({paper:load('paper.json',null),prices:load('prices.json',{}),state:load('state.json',{}),reports:load('reports.json',[]),pins:load('pins.json',[]),why:load('why.json',null)});
+ const {paper,market}=run({paper:load('paper.json',null),prices:load('prices.json',{}),state:load('state.json',{}),reports:load('reports.json',[]),pins:load('pins.json',[]),why:load('why.json',null),search:load('search.json',null)});
  save('paper.json',paper);save('market.json',market);
  console.log('Paper account $'+market.equity+', '+market.open.length+' open, '+market.waiting.length+' waiting, '+market.closed.length+' closed. '+market.views.length+' markets studied.');
  for(const l of market.log.slice(0,8))console.log((l.no?'Skipped ':'TRADED ')+l.k+' '+(l.dir>0?'up':'down')+' '+l.total+' | '+l.title.slice(0,80)+' | '+(l.no||'order placed'));
