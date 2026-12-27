@@ -174,6 +174,8 @@ export function companies(ctx){return Object.entries(groups).map(([name,g])=>{co
 const safe=u=>/^https?:\/\//.test(u||'')?u:'';
 // Every story with real macro weight is judged, pinned or not. How much it counts comes from its importance score.
 export function events(reports,pins,now=Date.now()){const held=new Set(pins.map(p=>p.id));return reports.filter(r=>!held.has(r.id)&&(r.impact?.score||0)>=46&&now-r.releasedAt<2*day&&!/^(?:FAA|Airport|Disaster|Cyclones|Tanker)/.test(r.role||'')&&!/stocks$|products$/.test(r.role||'')).sort((a,b)=>b.impact.score-a.impact.score).slice(0,40).map(r=>({id:r.id,title:r.headline||r.title,url:r.url,at:r.at||now,out:r.releasedAt,s:clamp(r.impact.score/85,.5,1),x:shock(r),from:r.impact.level+' event'}))}
+// Raise this when stories are read differently, so skips made under the old rules are judged again.
+const reading=2;
 // One pass: study markets, judge each new story once per new price, place pretend orders, then score everything.
 export function run({paper,prices,state,reports,pins,why=null,now=Date.now()}){
  // What the lead concluded about the oil move decides how much oil stories count, and whether the move is likely to last.
@@ -194,7 +196,7 @@ export function run({paper,prices,state,reports,pins,why=null,now=Date.now()}){
   if(main&&!b.news.some(n=>n.id===s.id||n.k===main[0]&&n.scene===s.x.scene&&now-n.at<2*day)&&Math.abs(main[1])>=.15)b.news.push({id:s.id,title:s.title,url:safe(s.url),at:now,k:main[0],dir:Math.sign(main[1]),scene:s.x.scene});
   if(b.orders.some(o=>o.id===s.id))continue;
   const opts=Object.entries(s.x.m).filter(([k])=>views[k]).map(([k,m])=>judge(k,clamp(m*s.s*tilt),views[k])).map(o=>o.priced?fade(o,views[o.k],S[o.k],{seen:closes(o.k,s)>0,lasting:oil.includes(o.k)?firm:''}):o),stamp=opts.map(o=>views[o.k].date).sort().at(-1)||'';for(const o of opts)if(!o.no&&!o.style&&closes(o.k,s)>1)o.no='The news is already in several days of prices, so it is too late to follow.';
-  if(!opts.length||b.log.some(l=>l.id===s.id&&l.stamp===stamp))continue;
+  if(!opts.length||b.log.some(l=>l.id===s.id&&l.stamp===stamp&&l.rv===reading))continue;
   opts.sort((a,b)=>!!a.no-!!b.no||Math.abs(b.total)-Math.abs(a.total));const pick=opts[0],v=views[pick.k];let no=pick.no,z={};
   if(!no&&now-Date.parse(v.date)>rules.fresh*(v.weekly?2.5:1)*day)no='Prices are too old to judge.';
   if(!no&&holds(sim,pick.k).length)no='There is already a trade in this market.';
@@ -202,7 +204,7 @@ export function run({paper,prices,state,reports,pins,why=null,now=Date.now()}){
   if(!no&&b.orders.some(o=>o.scene===s.x.scene&&now-o.at<5*day&&[...sim.open,...sim.waiting].some(p=>p.id===o.id&&p.k===o.k)))no='There is already a trade on this event.';
   if(!no&&sim.open.length+sim.waiting.length>=rules.maxOpen)no='The limit of '+rules.maxOpen+' open trades is reached.';
   if(!no){z=size(sim,pick.k,v.sigma,rules,pick.risk||rules.risk);if(z.size<200)no='Risk limits leave no room for another trade.'}
-  const rec={id:s.id,at:now,stamp,title:s.title,url:safe(s.url),scene:s.x.scene,why:s.x.why,from:s.from,k:pick.k,dir:pick.dir,total:pick.total,parts:pick.parts,no,...(cause?{cause}:{}),...(pick.style?{style:pick.style,past:pick.past,weak:pick.weak}:{})};
+  const rec={id:s.id,at:now,stamp,rv:reading,title:s.title,url:safe(s.url),scene:s.x.scene,why:s.x.why,from:s.from,k:pick.k,dir:pick.dir,total:pick.total,parts:pick.parts,no,...(cause?{cause}:{}),...(pick.style?{style:pick.style,past:pick.past,weak:pick.weak}:{})};
   // A story judged again on newer prices replaces its earlier skip, so the list shows each story once.
   b.log=b.log.filter(l=>l.id!==s.id||!l.no);b.log.unshift(rec);
   if(!no){b.orders.push({id:s.id,at:now,k:pick.k,dir:pick.dir,size:z.size,stop:z.stop,...(!pick.style&&v.weekly?{hold:4}:{}),...(pick.style?{style:pick.style,target:pick.target,hold:pick.hold,past:pick.past,weak:pick.weak}:{}),title:s.title,url:safe(s.url),scene:s.x.scene,why:s.x.why,parts:pick.parts,seen:v.drivers.map(({name,move,corr,pull})=>({name,move,corr,pull})),facts:v.facts});sim=simulate(b.orders,S,b.start,now)}
