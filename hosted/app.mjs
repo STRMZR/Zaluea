@@ -1,14 +1,14 @@
 // Meridian phone app. Reads what the public watcher publishes. AGPL-3.0-only.
-import {ledger,priorities,snapshot,safeURL,weight} from './data.mjs?v=12';
-import {paper} from './paper.mjs?v=12';
-import {handoff,reply} from './chat.mjs?v=12';
-import {lookup} from './web.mjs?v=12';
-import {ink} from './ink.mjs?v=12';
-import {chart,xy} from './map.mjs?v=12';
+import {ledger,priorities,snapshot,safeURL,weight} from './data.mjs?v=13';
+import {paper} from './paper.mjs?v=13';
+import {handoff,reply} from './chat.mjs?v=13';
+import {lookup} from './web.mjs?v=13';
+import {ink} from './ink.mjs?v=13';
+import {chart,xy} from './map.mjs?v=13';
 const $=q=>document.querySelector(q),still=matchMedia('(prefers-reduced-motion:reduce)').matches,FRESH=72*36e5,day=864e5,IDLE=18e4;
 // Top row: what moves and what is made. Bottom row: what governments, banks, factories and nature do.
-const topics=[['air','Airspace'],['ships','Shipping'],['oil','Energy'],['metals','Metals'],['food','Food'],['security','Security'],['policy','Government'],['economy','Economy'],['industry','Industry'],['storms','Disasters']].map(([id,name])=>({id,name}));
-const desk={airspace:'Airspace',airports:'Airports',flights:'Flights',vessels:'Shipping',chokepoints:'Tankers',petroleum:'Energy',hazards:'Disasters',policy:'Government',metals:'Metals',food:'Food',security:'Security',economy:'Economy',industry:'Industry'},team={airspace:'air',airports:'air',flights:'air',vessels:'ships',chokepoints:'ships',petroleum:'oil',hazards:'storms',policy:'policy',metals:'metals',food:'food',security:'security',economy:'economy',industry:'industry'};
+const topics=[['air','Airspace'],['ships','Shipping'],['oil','Energy'],['metals','Metals'],['food','Food'],['security','Security'],['policy','Government'],['economy','Economy'],['industry','Industry'],['leaders','Leaders'],['storms','Disasters']].map(([id,name])=>({id,name}));
+const desk={airspace:'Airspace',airports:'Airports',flights:'Flights',vessels:'Shipping',chokepoints:'Tankers',petroleum:'Energy',hazards:'Disasters',policy:'Government',metals:'Metals',food:'Food',security:'Security',economy:'Economy',industry:'Industry',leaders:'Leaders'},team={leaders:'leaders',airspace:'air',airports:'air',flights:'air',vessels:'ships',chokepoints:'ships',petroleum:'oil',hazards:'storms',policy:'policy',metals:'metals',food:'food',security:'security',economy:'economy',industry:'industry'};
 let live=true,mine=[],reports=[],pins=[],releases=[],brief=null,ties=[],talk=[],done=new Set(),cur=null,closed=false,next=0,touch=0,since=0,cache=null,working=false,failed=false,expiry=Infinity,market=null,drawn=null;
 let ledge={at:0,events:[],upcoming:[]},ledgeTry=0,sub_='now',zone='',minor=false,why={open:[],past:[],lines:{}},health=null,log=[],thread={},pick='',sendQ=[],sending=false,landed=null,topic='',limit=20,story='';
 const el=(t,p={},...k)=>{const n=document.createElement(t);Object.assign(n,p);if(p.rich!=null)n.append(...ink(p.rich));n.append(...k.filter(x=>x!=null&&x!==false));return n},clean=(v,n)=>String(v??'').replace(/\s+/g,' ').trim().slice(0,n),view=()=>document.body.dataset.view,onMap=()=>view()==='map',onAgents=()=>view()==='agents',wide=matchMedia('(min-width:1000px)');

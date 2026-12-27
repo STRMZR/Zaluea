@@ -1,6 +1,7 @@
 // Official and regional macro sources. Each has its own filter, so only material that could move an economy or a market gets in. AGPL-3.0-only.
 import {rss} from '../meridian/feeds.mjs';
 import {relevant} from './macro.mjs';
+import {bluesky,truths} from './voices.mjs';
 const min=60000,day=864e5,clean=s=>String(s||'').replace(/<!\[CDATA\[|\]\]>/g,'').replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/&#0?39;|&rsquo;/g,'’').replace(/&quot;/g,'"').replace(/\s+/g,' ').trim(),http=s=>/^https?:\/\//.test(s||'')?s:'';
 const feed=(keep,drop,by='')=>xml=>rss(xml).filter(x=>keep.test(x.title)&&!drop?.test(x.title)).map(x=>({...x,title:(by&&by+': ')+x.title.replace(/^\(Reference\) /,'')}));
 // Regional agencies publish everything, so their stories must pass the same subject and noise filter as world coverage.
@@ -31,6 +32,8 @@ export function canal(html,s,now=Date.now()){
 }
 const bank='Published by the ';
 export const sources={
+ trump:{every:5,url:'https://trumpstruth.org/feed?limit=20',role:'Leader posts',from:'Posted by Donald Trump on Truth Social. Read from Trump\'s Truth, an independent public archive.',home:'United States',size:3,read:truths},
+ vance:{every:15,url:'https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=jd-vance-1.bsky.social&limit=20&filter=posts_no_replies',role:'Leader posts',from:'Posted by JD Vance on Bluesky. He posts more on X, which cannot be read for free.',home:'United States',size:3,read:bluesky('Vance')},
  ecb:{every:15,url:'https://www.ecb.europa.eu/rss/press.html',role:'Central bank',from:bank+'European Central Bank.',home:'European Union',size:3,read:feed(/monetary policy (?:decisions?|statement)|interest rate|emergency|liquidity|swap line|wage tracker|asset purchase|inflation|financial stability review/i,/survey of|appoint|banknote|in addition to decisions/i,'ECB')},
  boe:{every:15,url:'https://www.bankofengland.co.uk/rss/news',role:'Central bank',from:bank+'Bank of England.',home:'UK',size:2,read:feed(/bank rate|monetary policy (?:summary|report)|\bgilts?\b|emergency|liquidity|financial stability report|stress test|market intervention/i,/minutes of the (?:money market|court)|transcript|appoint/i,'Bank of England')},
  boj:{every:15,url:'https://www.boj.or.jp/en/rss/whatsnew.xml',role:'Central bank',from:bank+'Bank of Japan.',home:'Japan',size:3,read:feed(/statement on monetary policy|minutes of the monetary policy meeting|outlook for economic|tankan|change in the guideline|outright purchases of japanese|emergency|intervention/i,/results? of|competitive auction|comprehensive data/i,'Bank of Japan')},
@@ -45,7 +48,7 @@ export const sources={
  astana:{every:60,url:'https://astanatimes.com/feed/',role:'Regional press',from:'Published by The Astana Times in Kazakhstan.',home:'Kazakhstan',size:1,read:regional},
  africa:{every:60,url:'https://allafrica.com/tools/headlines/rdf/business/headlines.rdf',role:'Regional press',from:'Listed by AllAfrica, which gathers African news outlets.',home:'',size:0,read:regional}
 };
-export const publisherName=k=>({ecb:'European Central Bank',boe:'Bank of England',boj:'Bank of Japan',speeches:'BIS',wto:'WTO',sanctions:'US Federal Register',canal:'Panama Canal Authority',taiwan:'Taiwan Stock Exchange',shanghai:'Shanghai Metals Market',antara:'ANTARA',brasil:'Agência Brasil',astana:'Astana Times',africa:'AllAfrica'}[k]);
+export const publisherName=k=>({trump:'Donald Trump on Truth Social',vance:'JD Vance on Bluesky',ecb:'European Central Bank',boe:'Bank of England',boj:'Bank of Japan',speeches:'BIS',wto:'WTO',sanctions:'US Federal Register',canal:'Panama Canal Authority',taiwan:'Taiwan Stock Exchange',shanghai:'Shanghai Metals Market',antara:'ANTARA',brasil:'Agência Brasil',astana:'Astana Times',africa:'AllAfrica'}[k]);
 // Known dates, copied from each publisher's own 2027 schedule on 2026-12-26. Times are local to the publisher.
 const zoned=(d,t,tz)=>{const guess=Date.parse(d+'T'+t+':00Z'),p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(guess).map(x=>[x.type,x.value]));return guess-(Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute)-guess)};
 const NY='America/New_York',list=[

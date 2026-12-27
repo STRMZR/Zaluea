@@ -1,5 +1,6 @@
 // What a story is about, which manager owns it, and how much it matters to the world economy. Fixed rules, no model. AGPL-3.0-only.
 import {named,size} from './world.mjs';
+import {weighVoice} from './voices.mjs';
 const security=/\b(?:(?:drones?|jets?|aircraft|warplanes?|fighters?|missiles?|helicopters?) (?:enter\w*|cross\w*|breach\w*|stray\w*)(?: \w+){0,3} airspace|soldiers|militants?|insurgents?|military|NATO|nuclear (?:weapons?|test|plant|facilit\w+|talks|deal)|invasion|invad\w+|incursion|airspace (?:violat\w+|incursion)|violat\w+ (?:\w+ ){0,3}airspace|ceasefire|truce|peace (?:deal|talks|plan)|troops|mobili[sz]\w+|naval blockade|declares? war|martial law|coup|warships?|ballistic|air defen[cs]e|(?:missile|drone|air) (?:strikes?|attacks?)|massive['’]? (?:\w+ )?(?:strikes?|attack))\b/i;
 const event=/\b(?:halts?|halted|suspend\w*|shut\w*|clos(?:e|es|ed|ure|ing)|strikes?|walkout|collaps\w+|explo\w+|fires?|flood\w*|drought|frost|outbreak|shortages?|ban(?:s|ned)?|curbs?|quotas?|restrict\w*|tariffs?|sanction\w*|nationali[sz]\w*|seiz\w*|cuts?|cutting|raises?|hikes?|lowers?|holds?|slash\w*|surg\w+|jumps?|soars?|plung\w+|slump\w*|tumbl\w+|crash\w*|falls?|fell|rises?|rose|record|slows?|shrinks?|contracts?|grows?|expand\w*|default\w*|devalu\w+|bailout|rescue|impos\w+|lifts?|signs?|agree\w*|approv\w+|block\w*|retaliat\w+|probe|investigat\w+|rul(?:es|ed|ing)|launch\w*|resum\w+|disrupt\w*|warns?|export(?:s|ed)?|import(?:s|ed)?|output|production|deal|invest\w*|unveil\w*|announc\w+|steady|unchanged)\b/i;
 const themes=[
@@ -10,7 +11,7 @@ const themes=[
  ['industry','Industry coverage',/\b(?:semiconductors?|chip(?:s|makers?|making)|foundry|TSMC|Samsung Electronics|SK Hynix|Micron|Intel|Nvidia|ASML|factory (?:output|orders|activity)|industrial (?:production|output)|manufacturing (?:PMI|activity|output)|PMI|shipbuild\w+|car(?:makers?| production| exports?)|automakers?|battery (?:plant|makers?)|electric vehicles?|data cent(?:er|re)s?|supply chains?)\b/i]];
 // Consumer advice, local crime, market chatter and culture.
 const noise=/\b(?:mortgage|credit cards?|personal loan|how to|here'?s (?:how|why|what)|what to know|things to|best |tips|recipe|crypto\w*|bitcoin|ethereum|gold (?:rate|price) today|rates? today|horoscope|lottery|stocks? (?:to|picks?|rally|slip|gain)|sensex|nifty|dow jones|premarket|price target|buy rating|dividend|earnings|q[1-4] results|ipo|opinion|editorial|column|podcast|webinar|explainer|celebrity|movie|film|football|cricket|olympi\w*|boxing|ballet|museum|festival|tourists?|tourism|concert|fashion|passport ranking|student|school|wedding|murder|arrest\w*|gambling|exhibition|conference 20\d\d|live stream|digest|interview|awards?|anniversary|honou?rs)\b/i;
-export const outletsNeeded={'Security coverage':4,'Economy coverage':3,'Trade coverage':3,'Industry coverage':3};
+export const outletsNeeded={'Security coverage':4,'Economy coverage':3,'Trade coverage':3,'Industry coverage':3,'Leader statements':2};
 // For world coverage: a theme word, something happening, and no noise.
 export function macroRole(t){if(noise.test(t))return null;if(/\b(?:NATO|nuclear|invasion|invades?|incursion|ceasefire|truce|peace (?:deal|talks|plan)|declares? war|martial law|coup|mobili[sz]ation|troops|naval blockade|airspace)\b/i.test(t)&&security.test(t)&&named(t).length)return 'Security coverage';if(!event.test(t))return null;return themes.find(([,,re])=>re.test(t))?.[1]||null}
 const transport=[['petroleum',/\b(?:(?<!palm |olive |cooking |sunflower |vegetable |soybean |edible )oil|crude|opec\+?|refiner\w+|pipelines?|lng|natural gas|gas (?:field|supply|exports?)|power grid|diesel|gasoline|petrol|electricity)\b/i],['vessels',/\b(?:tankers?|ships?|vessels?|shipping|seafarers?|ports?|canal|strait|maritime|coast guard)\b/i],['airspace',/\b(?:airports?|airlines?|flights?|air traffic|airspace)\b/i]];
@@ -25,6 +26,7 @@ export function owner(r,fallback){
 }
 // General world news stays only when it has a subject the managers cover.
 export const kept=r=>r.role!=='World news'||/ outlets in their own words/.test(r.description||r.remarks||'')||!/^Watch:/.test(r.title)&&!noise.test(r.title)&&owner(r,'')!=='';
+export const topical=t=>security.test(t)||themes.some(([,,re])=>re.test(t))||transport.some(([,re])=>re.test(t));
 export const relevant=t=>!noise.test(t)&&(security.test(t)||event.test(t)&&(themes.some(([,,re])=>re.test(t))||transport.some(([,re])=>re.test(t))));
 // Severity: how bad or binding the event is, from the strongest wording that applies.
 const severe=[
@@ -32,6 +34,7 @@ const severe=[
  [36,'Military action between states',/\b(?:airspace (?:violat\w+|incursion|breach\w*)|(?:violat\w+|enter\w*|breach\w*|cross\w*) (?:\w+ ){0,3}airspace|ballistic|(?:missile|air|drone) (?:strikes?|attacks?)|shoot\w* down|shot down|massive['’]? (?:\w+ )?(?:strikes?|attack)|incursion|troops|mobili[sz]\w+)\b/i],
  [34,'Ceasefire, peace deal or change of power',/\b(?:ceasefire|truce|peace (?:deal|plan)|coup|martial law|state of emergency)\b/i],
  [34,'Financial emergency',/\b(?:emergency (?:rate|lending|liquidity)|unscheduled|intermeeting|debt default|defaults? on|devaluation|capital controls|bank run|bailout)\b/i],
+ [34,'Sea mines on a trade route',/\b(?:tankers?|ships?|vessels?)\b.*\bmines?\b|\b(?:naval|sea) mines?\b/i],
  [30,'Attack on trade or energy routes',/\b(?:(?:tankers?|ships?|vessels?|refiner\w+|pipelines?|(?<!palm |olive |cooking |sunflower |vegetable |soybean |edible )oil|ports?)\b.*\b(?:attack\w*|struck|hit|seiz\w*|explosion)|(?:attack\w*|strikes?|struck|seiz\w*|drones?|missiles?)\b.*\b(?:tankers?|ships?|vessels?|refiner\w+|pipelines?|seafarers?|ports?))\b/i],
  [29,'Binding rule, sanction or rate decision',/\b(?:sanctions?|embargo|export (?:ban|controls?|curbs)|import ban|tariffs?|output cuts?|cuts? output|raises? (?:\w+ ){0,3}rates?|cuts? (?:\w+ ){0,3}rates?|rate (?:cut|hike|decision)|holds? (?:\w+ ){0,3}rates?|bank rate|FOMC statement|monetary policy (?:decisions?|statement)|statement on monetary policy|nationali[sz]\w*)\b/i],
  [23,'Shutdown or stoppage',/\b(?:clos(?:ed|es|ure)|shut\w*|suspend\w*|halt\w*|walkout|outage|force majeure|strikes?|collaps\w+|explosion|capsiz\w*|sink\w*|collid\w*|collision)\b/i],
@@ -46,6 +49,7 @@ export function weigh(r){
  const t=[r.title,r.article?.quote].filter(Boolean).join(' '),role=r.role||'',done=(score,why)=>({score:Math.round(cap(score,1,100)),level:level(score),why});
  if(role==='FAA routing'||role==='Airport disruptions')return done(12+Math.min(18,(r.delay||0)/10),'A local flight limit. It matters to travelers, not to the world economy.');
  if(role==='Disaster alerts'||role==='Cyclones'){const c=/^Red/.test(r.title)?62:/^Orange/.test(r.title)?40:8,k=Math.max(0,...named(r.title).map(x=>size(x.name)));return done(c+(c>8?k*5:k),/^Green/.test(r.title)?'GDACS gives it the lowest alert level.':'Alert level and the size of the economy affected.')}
+ if(/^Leader /.test(role)){const v=weighVoice(r);return done(v.score,v.why)}
  if(role==='Tanker transits')return done(r.priority>=2?64:44,'Tanker flows through the world\'s main sea passages.');
  if(/stocks$|^Refined products$/.test(role))return done(r.priority>=2?52:38,'US stocks move world oil prices when they surprise.');
  const who=named(t),places=who.map(x=>size(x.name)),n=Math.max(r.outlets||0,+(r.remarks||'').match(/^Reported by (\d+) outlets/)?.[1]||0);

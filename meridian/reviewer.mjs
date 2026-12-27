@@ -12,7 +12,8 @@ export const tracks=[
  ['airspace','Airspace notices',['FAA routing','Aviation coverage']],['airports','Airport delays',['Airport disruptions']],['flights','Flights',['Flight samples']],
  ['vessels','Vessels',['Coastal AIS','Maritime press','Shipping coverage','Canal notices']],['chokepoints','Tanker chokepoints',['Tanker transits']],['petroleum','US petroleum',['Crude stocks','Reserve stocks','Refined products','Energy coverage']],
  ['hazards','Storms and disasters',['Cyclones','Disaster alerts']],['security','Security and conflict',['Security coverage']],['policy','Government and trade rules',['FAA rulemaking','Transport releases','Executive statements','World news','Sanctions and export controls','Trade coverage','Regional press']],
- ['metals','Metals and mining',['Metals coverage']],['food','Food and farming',['Food coverage']],['economy','Central banks and economies',['Central bank','Official statements','Economy coverage']],['industry','Chips and industry',['Company data','Industry coverage']]
+ ['metals','Metals and mining',['Metals coverage']],['food','Food and farming',['Food coverage']],['economy','Central banks and economies',['Central bank','Official statements','Economy coverage']],['industry','Chips and industry',['Company data','Industry coverage']],
+ ['leaders','Leaders and what they say',['Leader posts','Leader statements']]
 ].map(([id,name,roles])=>({id,name,roles}));
 export const cleanTrack=s=>String(s||'').replace(/[^\p{L}\p{N} .-]/gu,'').replace(/\s+/g,' ').trim().slice(0,40);
 export const trackId=name=>'my-'+digest(name.toLowerCase());

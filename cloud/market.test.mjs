@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {deflateRawSync} from 'node:zlib';
 import {classify,gdelt,gdeltDue,readFile,stories,tidy} from './gdelt.mjs';
 import {bondIndex,daily,dollar,due,expected,history,rates,refresh,yields} from './prices.mjs';
-import {companies,context,fit,judge,newsCheck,run,rules,shock,simulate,study} from './market.mjs';
+import {companies,context,fit,judge,newsCheck,run,rules,shock,simulate,size,study} from './market.mjs';
 import {drawdown,luck,score} from './metrics.mjs';
 import {updatePins} from './pins.mjs';
 import {fed} from '../meridian/feeds.mjs';
@@ -64,7 +64,35 @@ test('stories become market effects only when the link is clear',()=>{
  const s=(title,o={})=>shock({title,releasedAt:now,...o});
  assert.ok(s('Houthi missile attack hits oil tanker in Red Sea').m.BRENT>.6);assert.equal(s('Korea Coast Guard Responds After Tankers Collide').m.BRENT,.15);assert.equal(s('Film festival opens in Cannes'),null);
  assert.ok(s('Fire shuts oil refinery in Louisiana').m.GASOLINE>s('Fire shuts oil refinery in Louisiana').m.WTI);assert.ok(s('OPEC agrees to raise output again').m.BRENT<0);assert.ok(s('OPEC+ extends production cuts').m.BRENT>0);
- assert.equal(s('Houthi attack on tanker in Red Sea despite ceasefire').m.BRENT,0);assert.ok(s('Strait of Hormuz closure lifted for ships').m.BRENT<0);assert.ok(s('US storm continues to disrupt holiday travel').m.NATGAS>0);
+ assert.equal(s('Houthi attack on tanker as Red Sea ports reopen').m.BRENT,0);assert.ok(s('Strait of Hormuz closure lifted for ships').m.BRENT<0);assert.ok(s('US storm continues to disrupt holiday travel').m.NATGAS>0);
+});
+test('mines, broken ceasefires, talk and reversals are read the right way round',()=>{
+ const s=(title,role)=>shock({title,role,releasedAt:now});
+ for(const h of ['Iran says four tankers caught fire after hitting mines','Naval mines close Strait of Hormuz to shipping'])assert.ok(s(h).m.BRENT>.6,h);assert.ok(s('Chile copper mines halted by strike').m.METALS>0);
+ assert.ok(s('Houthi attack on tanker in Red Sea despite ceasefire').m.BRENT>.6);assert.ok(s('Russia strikes Ukraine as ceasefire ends').m.BRENT>0);
+ assert.ok(s('Israel and Iran agree ceasefire').m.BRENT<-.4);assert.ok(s('Trump rules out immediate attack on Iran').m.BRENT<0);assert.ok(s('Supreme Court struck down new Trump tariffs on Canada').m.CAD>0);assert.equal(s('Analysts downgrade Toyota as Japan sales slow'),null);
+ const say=s('Trump: “We may be putting new Tariffs on Canada very soon!”','Leader posts').m.CAD,act=s('Trump: “I am hereby imposing a 25% TARIFF on Canada, effective January 15.”','Leader posts').m.CAD;assert.ok(act<-.4&&say<0&&say>-.3);
+});
+test('currencies share one limit, one event is one trade, and newer opposite news closes a trade',()=>{
+ const none={open:[],waiting:[],equity:10000};assert.ok(size(none,'EUR',.004).size===2500);assert.equal(size({...none,waiting:[{k:'JPY',size:2500},{k:'GBP',size:2500}]},'EUR',.004).size,0);assert.ok(size({...none,waiting:[{k:'JPY',size:2500},{k:'GBP',size:2500}]},'WTI',.02).size>0);
+ const S=world(),end=ds.at(-1),t=Date.parse(end+'T20:00Z');for(const k of ['WTI','BRENT','DIESEL','JET','HEATING'])for(const [i,d] of ds.slice(-12).entries())S[k][d]*=1+.004*i;
+ const pin=(id,title,at=t)=>({id,title,url:'https://x.org/'+id,pinnedAt:at,releasedAt:at,strength:5,links:[],source:{title}}),go=(paper,pins,at=t)=>run({paper,prices:{series:S},state:{sources:{}},reports:[],pins,now:at}),one=pin('p','Houthi missile attack hits oil tanker in Red Sea'),two=pin('q','Second oil tanker struck by Houthi missile near Red Sea');
+ const a=go(null,[one,two]);assert.equal(a.paper.orders.length,1);assert.ok(a.paper.log.some(l=>/already a trade/.test(l.no)));
+ const b=go(a.paper,[one,two,pin('c','Israel and Iran agree ceasefire',t+36e5)],t+72e5);assert.match(b.paper.orders[0].quit.why,/Newer news/);
+ // The story has left the feed, yet it is still judged when the first prices that include it arrive.
+ const S2=world(),big=pin('w','Houthi missile attack hits oil tanker in Red Sea'),w=run({paper:null,prices:{series:S2},state:{sources:{}},reports:[],pins:[big],now:t});assert.equal(w.paper.watch.length,1);
+ const next=new Date(t+3*day).toISOString().slice(0,10);for(const k of Object.keys(S2)){const last=Object.keys(S2[k]).sort().at(-1);S2[k][next]=S2[k][last]*(['WTI','BRENT','DIESEL','JET','HEATING','GASOLINE'].includes(k)?1.2:1)}
+ const later=run({paper:w.paper,prices:{series:S2},state:{sources:{}},reports:[],pins:[],now:t+4*day}),l=later.paper.log.find(l=>l.id==='w');assert.equal(l.style,'fade');assert.ok(!/ran before this news/.test(l.no));
+});
+import {bluesky,decided,quoteFrom,truths,voice} from './voices.mjs';
+import {owner,weigh} from './macro.mjs';
+test('leaders: posts are cut to one relevant quote, talk is never Major, and nobody is credited with words said to them',()=>{
+ const item=(text,type='original',id=1)=>`<item><title><![CDATA[x]]></title><link>https://www.trumpstruth.org/statuses/${id}</link><description><![CDATA[<p>${text}</p>]]></description><pubDate>Wed, 23 Dec 2026 23:35:59 +0000</pubDate><archive:postType>${type}</archive:postType><archive:removed>false</archive:removed></item>`;
+ const r=truths('<rss><channel>'+item('Good morning! The Biggest Problem we have isn&#039;t China, it&#039;s the Fed, and their High Rates. More soon.')+item('Thank you for buying Boeing!','original',2)+item('Iran must make a deal now.','repost',3)+item('Gulf oil exports hit pre-war levels <a href="https://x.com/a">https://x.com/a</a>','original',4)+'</channel></rss>');
+ assert.equal(r.length,1);assert.match(r[0].title,/^Trump: “The Biggest Problem/);assert.ok(r[0].summary.length<300);assert.throws(()=>truths('<html>'),/changed format/);
+ const v=bluesky('Vance')(JSON.stringify({feed:[{post:{uri:'at://x/app.bsky.feed.post/abc',author:{handle:'jd-vance-1.bsky.social'},record:{text:'The new trade deal with Japan will bring back factories.',createdAt:'2026-12-20T10:00:00Z'}}},{reason:{},post:{uri:'at://x/y/z',author:{handle:'a'},record:{text:'Oil tariffs on China are back.',createdAt:'2026-12-20T10:00:00Z'}}}]}));assert.equal(v.length,1);assert.equal(v[0].url,'https://bsky.app/profile/jd-vance-1.bsky.social/post/abc');
+ const p=(title,role='Leader posts')=>weigh({title,role});assert.equal(p('Trump: “We may put new Tariffs on Canada very soon!”').level,'Significant');assert.equal(p('Trump: “I am hereby imposing a 25% TARIFF on Canada, effective January 15.”').level,'Major');assert.ok(!decided('Trump to sign chip export controls into law soon'));
+ assert.equal(voice("Trump warned Cuba action 'illegal' as FAA reroutes flights"),null);assert.equal(voice('Elon Musk\'s wedding tariffs film'),null);assert.equal(voice('Musk says new tariffs will hurt battery plants').name,'Musk');assert.equal(classify('Trump says no immediate plan to strike Iran, and oil drops'),'Leader statements');assert.equal(owner({title:'Trump says no plan to strike Iran',role:'Leader statements'},'leaders'),'leaders');
 });
 test('news alone never places a trade',()=>{
  const v={related:0,trend:0,supply:null,z3:0};assert.match(judge('BRENT',.9,v).no,/Only 0 of 2/);assert.equal(judge('BRENT',.8,{...v,related:.4,trend:.3}).no,'');assert.match(judge('BRENT',.8,{...v,related:.4,trend:.3,z3:2}).no,/already moved/);assert.match(judge('BRENT',.8,{...v,related:.4,trend:-.8}).no,/other way/);assert.match(judge('BRENT',.2,{...v,related:1,trend:1}).no,/too weak/);

@@ -1,10 +1,11 @@
 // Paper trading only: pretend money, fixed public rules, no broker, no orders, no advice. AGPL-3.0-only.
 import fs from 'node:fs';
-import {traits} from './pins.mjs';
+import {seaMine,traits} from './pins.mjs';
+import {decided} from './voices.mjs';
 import {score} from './metrics.mjs';
 const day=864e5,clamp=(x,a=-1,b=1)=>Math.max(a,Math.min(b,x)),sum=a=>a.reduce((x,y)=>x+y,0),mean=a=>a.length?sum(a)/a.length:0,sd=a=>{if(a.length<2)return 0;const m=mean(a);return Math.sqrt(sum(a.map(x=>(x-m)**2))/(a.length-1))};
 export const nyDate=t=>new Date(t).toLocaleDateString('en-CA',{timeZone:'America/New_York'});
-export const rules={start:10000,risk:.01,cap:.25,gross:1,oil:.5,cost:.001,hold:15,stop:3,enter:.35,maxOpen:6,fresh:8,fadeAt:1.5,fadeHold:7,fadeRisk:.005,fadeEnter:.25};
+export const rules={start:10000,risk:.01,cap:.25,gross:1,oil:.5,money:.5,cost:.001,hold:15,stop:3,enter:.35,maxOpen:6,fresh:8,fadeAt:1.5,fadeHold:7,fadeRisk:.005,fadeEnter:.25};
 const oil=['WTI','BRENT','GASOLINE','DIESEL','HEATING','JET'];
 // What an experienced trader would look at next to each market, the direction it normally pulls, and why.
 export const book={
@@ -78,17 +79,22 @@ const money1=names=>names.find(n=>coin[n]),bankOf=[['USD',/\b(?:Federal Reserve|
 // Which central bank moved its rate, and which way. A hold or an unclear headline returns nothing.
 function rateMove(t){if(!/\b(?:rates?|basis points|bps)\b/i.test(t)||/\b(?:holds?|unchanged|maintain\w*|steady|could|may|might|expected|likely|pause\w*|bets?|hopes?)\b/i.test(t))return null;const up=/\b(?:raises?|raised|hikes?|hiked|increases?|lifts?)\b/i.test(t),down=/\b(?:cuts?|lowers?|lowered|reduces?|reduced|trims?|slashes)\b/i.test(t);if(up===down)return null;const who=bankOf.find(([,re])=>re.test(t))?.[0];return who?{up,who}:null}
 // Turns a story into which markets it should move and why. Unclear or conflicting stories return no direction.
-const gulf=new Set(['Strait of Hormuz','Red Sea','Suez Canal','Houthis','Yemen','Iran','Iraq','Saudi Arabia','UAE','Qatar']),easing=/\b(?:ceasefire|truce|peace deal|reopen\w*|resum\w+|restor\w+|lifts?|lifted|eases?|completed|released|called off|averted)\b/i;
+const gulf=new Set(['Strait of Hormuz','Red Sea','Suez Canal','Houthis','Yemen','Iran','Iraq','Saudi Arabia','UAE','Qatar']),easing=/\b(?:ceasefire|truce|peace deal|reopen\w*|resum\w+|restor\w+|lifts?|lifted|eases?|completed|released|called off|averted|struck down|strikes? down|overturn\w*|paus\w+|withdraw\w*|scrap\w*|rolls? back|exempt\w*)\b/i,
+ // "Strikes as ceasefire ends" is the opposite of a ceasefire, and "before the next ceasefire" is not one either.
+ broken=/\b(?:ceasefire|truce|peace (?:deal|talks|plan))\b[^.]{0,24}\b(?:ends?|ended|over|collaps\w+|breaks?|broke\w*|expir\w+|fail\w*|violat\w+|falters?)\b|\b(?:ends?|ended|breaks?|broke|breach\w*|violat\w+|rejects?|ahead of|before|despite|without)\b[^.]{0,24}\b(?:ceasefire|truce|peace (?:deal|talks|plan))\b/i;
 export function shock(r){
  const t=r.title||'',{names,subjects,kinds}=traits(r),has=k=>kinds.includes(k),sub=k=>subjects.includes(k),hot=has('attack')||has('closure')||/\b(?:block(?:ed|ade)|sanction\w*|embargo)\b/i.test(t),out=(scene,why,m)=>({scene,why,m});let s=null;
- if(/\bopec\+?\b/i.test(t)&&/\b(?:cuts?|curbs?|reduc\w+|extend\w*)\b/i.test(t))s=out('Oil producers cutting output','Less supply usually lifts crude.',{BRENT:.7,WTI:.6});
+ const calm=/\b(?:rules? out|no (?:immediate )?plans? (?:to|for)|calls? off|called off)\b[^.]{0,40}\b(?:strik\w+|attack\w*|military action|action|war|invasion)\b/i.test(t),peace=/\b(?:agree\w*|sign\w*|reach\w*|announc\w*|accept\w*|begins?|holds?|holding|takes? effect)\b/i.test(t)&&/\b(?:ceasefire|truce|peace (?:deal|plan|agreement))\b/i.test(t)&&!broken.test(t)&&!has('attack');
+ if((calm||peace)&&names.some(n=>gulf.has(n)))s={...out(calm?'Attack near oil producers ruled out':'Peace near oil producers','The fear of lost oil supply that was built into the price tends to fade.',{BRENT:-.6,WTI:-.55,DIESEL:-.45}),settled:true};
+ else if(peace&&names.includes('Russia'))s={...out('Peace between Russia and Ukraine','It would ease fuel and gas worries in Europe. Past truces have often failed, so the effect is modest.',{DIESEL:-.45,BRENT:-.35,EUR:.35}),settled:true};
+ else if(/\bopec\+?\b/i.test(t)&&/\b(?:cuts?|curbs?|reduc\w+|extend\w*)\b/i.test(t))s=out('Oil producers cutting output','Less supply usually lifts crude.',{BRENT:.7,WTI:.6});
  else if(/\bopec\+?\b/i.test(t)&&/\b(?:raises?|hikes?|boosts?|increas\w+|unwind\w*)\b/i.test(t))s=out('Oil producers raising output','More supply usually weighs on crude.',{BRENT:-.7,WTI:-.6});
  else if(rateMove(t)){const {up,who}=rateMove(t),c=who==='USD'?null:coin[who];if(who==='USD')s=out(up?'US rates going up':'US rates going down','Higher US rates usually lift the dollar and hurt bonds, and lower rates do the reverse. A decision everyone expected is often in the price already.',{USD:up?.5:-.5,TREASURY:up?-.5:.5});else if(c)s=out(who+' interest rates going '+(up?'up':'down'),'Higher rates usually strengthen a currency. A decision everyone expected is often in the price already.',{[c]:up?.55:-.55})}
- else if(/\b(?:debt default|defaults? on|devalu\w+|capital controls|currency crisis|credit rating (?:cut|downgrade)|downgrad\w+)\b/i.test(t)&&money1(names))s=out('Financial trouble in '+money1(names),'Investors usually leave a currency when a country cannot pay or changes its peg.',{[coin[money1(names)]]:-.65});
+ else if(/\b(?:debt default|defaults? on|devalu\w+|capital controls|currency crisis|credit rating (?:cut|downgrade)|(?:cuts?|downgrad\w+)[^.]{0,30}(?:sovereign|credit rating))\b/i.test(t)&&money1(names))s=out('Financial trouble in '+money1(names),'Investors usually leave a currency when a country cannot pay or changes its peg.',{[coin[money1(names)]]:-.65});
  else if(/\b(?:coup|martial law|state of emergency)\b/i.test(t)&&money1(names))s=out('Political shock in '+money1(names),'Sudden political risk usually weakens the currency.',{[coin[money1(names)]]:-.5});
  else if(/\bsanctions?\b/i.test(t)&&/\b(?:oil|crude|tankers?|refiner\w+)\b/i.test(t)&&!/\b(?:lift|ease|waive|remov)\w*/i.test(t))s=out('Sanctions on oil','Buyers have to look elsewhere, which tightens supply.',{BRENT:.55,DIESEL:.45,WTI:.4});
  else if(/\btariffs?\b/i.test(t)&&/\b(?:impos\w+|rais\w+|hik\w+|doubl\w+|announc\w+|new)\b/i.test(t)&&/\b(?:US|U\.S\.|Trump|Washington|American)\b/.test(t)&&money1(names))s=out('US tariffs on '+money1(names),'Selling less to the US usually weakens the other currency.',{[coin[money1(names)]]:-.5});
- else if(/\b(?:copper|nickel|iron ore|alumin(?:i)?um|bauxite|alumina|zinc|tin|steel|cobalt|lithium|smelters?|mines?|miners)\b/i.test(t)&&/\b(?:strikes?|walkout|halt\w*|suspend\w*|shut\w*|clos\w+|collaps\w+|export (?:ban|curbs|quota)|bans? .*exports?|nationali[sz]\w*|force majeure|output cuts?|cuts? output|flood\w*)\b/i.test(t))s=out('Metal supply trouble','Less metal reaches buyers. One mine is a small part of a broad index, so the effect is mild.',{METALS:/export (?:ban|curbs)|bans? .*exports?|nationali/i.test(t)?.5:.4});
+ else if(!seaMine(t)&&/\b(?:copper|nickel|iron ore|alumin(?:i)?um|bauxite|alumina|zinc|tin|steel|cobalt|lithium|smelters?|mines?|miners)\b/i.test(t)&&/\b(?:strikes?|walkout|halt\w*|suspend\w*|shut\w*|clos\w+|collaps\w+|export (?:ban|curbs|quota)|bans? .*exports?|nationali[sz]\w*|force majeure|output cuts?|cuts? output|flood\w*)\b/i.test(t))s=out('Metal supply trouble','Less metal reaches buyers. One mine is a small part of a broad index, so the effect is mild.',{METALS:/export (?:ban|curbs)|bans? .*exports?|nationali/i.test(t)?.5:.4});
  else if(/\b(?:wheat|corn|maize|soy\w*|rice|palm oil|grains?|crops?|harvests?|fertili[sz]ers?|sugar|coffee|cocoa)\b/i.test(t)&&/\b(?:drought|frost|flood\w*|export (?:ban|curbs)|bans? .*exports?|shortages?|fail\w*|blight|outbreak|slump\w*|poor harvest)\b/i.test(t))s=out('Food supply trouble','A smaller harvest or an export ban leaves less for importers.',{FOOD:/export (?:ban|curbs)|bans? .*exports?/i.test(t)?.55:.45});
  else if(/\b(?:wheat|corn|maize|soy\w*|rice|grains?|harvests?|crops?)\b/i.test(t)&&/\b(?:record|bumper)\b/i.test(t)&&/\b(?:harvest|crop|output|production)\b/i.test(t))s=out('Large harvest','More supply usually weighs on prices.',{FOOD:-.45});
  else if(/\b(?:airspace (?:violat\w+|incursion|breach\w*)|(?:violat\w+|enter\w*|breach\w*|cross\w*) (?:\w+ ){0,3}airspace|troops|invasion|incursion)\b/i.test(t)&&names.includes('Russia')&&names.some(n=>['Finland','Poland','Estonia','Latvia','Lithuania','Romania','Norway','Sweden','Germany','Denmark'].includes(n)))s=out('Russia and a NATO country','Tension on NATO\'s border tends to weaken the euro and lift gas and fuel prices. Markets often ignore single incidents.',{EUR:-.35,DIESEL:.3,BRENT:.25});
@@ -102,7 +108,9 @@ export function shock(r){
  else if(has('accident')&&sub('ships'))s=out('Single ship accident','One accident rarely moves a world market.',{BRENT:.15});
  else if(hot&&names.some(n=>gulf.has(n)||n==='Russia'))s=out('Conflict near oil producers','No oil or shipping link is stated, so the effect is unclear.',{BRENT:.25});
  if(!s)return null;
- if(easing.test(t))s=hot&&(has('attack')||/strike/i.test(t))?{...s,m:Object.fromEntries(Object.keys(s.m).map(k=>[k,0])),mixed:true,why:'The story points both ways, so no direction is taken.'}:out(s.scene+' easing','The trouble looks to be ending, which tends to reverse the usual effect.',Object.fromEntries(Object.entries(s.m).map(([k,v])=>[k,-v*.7])));
+ if(!s.settled&&easing.test(t)&&!broken.test(t))s=hot&&(has('attack')||/strike/i.test(t))?{...s,m:Object.fromEntries(Object.keys(s.m).map(k=>[k,0])),mixed:true,why:'The story points both ways, so no direction is taken.'}:out(s.scene+' easing','The trouble looks to be ending, which tends to reverse the usual effect.',Object.fromEntries(Object.entries(s.m).map(([k,v])=>[k,-v*.7])));
+ // Talk is not action: words from a leader count half until a step is taken. One side's claim counts a bit less than a confirmed event.
+ const talk=/^Leader /.test(r.role||'')&&!decided(t),claim=/\b(?:claims?|says?|accuses?|alleg\w+)\b/i.test(t);if(talk||claim)s={...s,m:Object.fromEntries(Object.entries(s.m).map(([k,v])=>[k,v*(talk?.5:.85)])),why:s.why+(talk?' This is a statement, not a decision, so it counts half.':' One side says so, so it counts a little less.')};
  return s;
 }
 // News, related markets, trend and supply each get a say. News alone is never enough.
@@ -150,8 +158,10 @@ export function simulate(orders,S,start,now=Date.now(),R=rules){
 }
 const holds=(sim,k)=>[...sim.open,...sim.waiting].filter(p=>p.k===k);
 export function size(sim,k,sigma,R=rules,risk=R.risk){
- const stop=Math.max(.012,Math.min(.2,R.stop*sigma*Math.sqrt(3))),all=[...sim.open,...sim.waiting],gross=sum(all.map(p=>p.size)),oily=sum(all.filter(p=>oil.includes(p.k)).map(p=>p.size)),e=sim.equity;
- return {stop:+stop.toFixed(4),size:Math.floor(Math.max(0,Math.min(e*risk/stop,e*R.cap,e*R.gross-gross,oil.includes(k)?e*R.oil-oily:Infinity)))};
+ const stop=Math.max(.012,Math.min(.2,R.stop*sigma*Math.sqrt(3))),all=[...sim.open,...sim.waiting],gross=sum(all.map(p=>p.size)),oily=sum(all.filter(p=>oil.includes(p.k)).map(p=>p.size)),e=sim.equity,
+  // Fourteen currencies are all priced against one dollar, so together they get one shared limit.
+  fx=p=>book[p]?.group==='Currencies'||p==='USD',money=sum(all.filter(p=>fx(p.k)).map(p=>p.size));
+ return {stop:+stop.toFixed(4),size:Math.floor(Math.max(0,Math.min(e*risk/stop,e*R.cap,e*R.gross-gross,oil.includes(k)?e*R.oil-oily:fx(k)?e*R.money-money:Infinity)))};
 }
 export function context(state,reports,pins,S,now=Date.now(),why=null){
  const brief=new Map((why?.open||[]).filter(p=>p.kind==='airports').flatMap(p=>p.members.map(m=>[m.id,p.lasting])));
@@ -172,18 +182,24 @@ export function run({paper,prices,state,reports,pins,why=null,now=Date.now()}){
  {const once=new Set();b.log=b.log.filter(l=>!l.no||!once.has(l.id)&&once.add(l.id))}
  let sim=simulate(b.orders,S,b.start,now);
  const stories=[...pins.map(p=>({id:p.id,title:p.title,url:p.url,at:p.pinnedAt,out:p.releasedAt,s:clamp(.5+.1*(p.strength-2)+.05*p.links.filter(l=>!l.pattern).length,.6,1),x:shock({...p.source,releasedAt:p.releasedAt}),from:'Pinned story'})),...events(reports,pins,now)];
- for(const [code,k,sg] of [['WCESTUS1','WTI',-1],['WGTSTUS1','GASOLINE',-1],['WDISTUS1','DIESEL',-1]]){const x=ctx.stocks[code],rel=x&&Date.parse(x.release);if(x&&Math.abs(x.surprise??0)>=1.5&&now-(rel||Date.parse(x.day)+5*day)<3*day)stories.push({id:'EIA-'+code+'-'+x.day,title:x.name+' stocks '+(x.delta>0?'rose ':'fell ')+Math.abs(x.delta/1000).toFixed(1)+'M barrels, far from usual for the season',url:'https://www.eia.gov/petroleum/supply/weekly/',at:now,s:1,x:{scene:'Unusual US stock change',why:x.delta<x.usual?'Less in storage than usual for the season points to tight supply.':'More in storage than usual for the season points to weak demand or ample supply.',m:{[k]:clamp(sg*x.surprise/2.5)}},from:'Official data'})}
+ for(const [code,k,sg] of [['WCESTUS1','WTI',-1],['WGTSTUS1','GASOLINE',-1],['WDISTUS1','DIESEL',-1]]){const x=ctx.stocks[code],rel=x&&Date.parse(x.release);if(x&&Math.abs(x.surprise??0)>=1.5&&now-(rel||Date.parse(x.day)+5*day)<3*day)stories.push({id:'EIA-'+code+'-'+x.day,title:x.name+' stocks '+(x.delta>0?'rose ':'fell ')+Math.abs(x.delta/1000).toFixed(1)+'M barrels, far from usual for the season',url:'https://www.eia.gov/petroleum/supply/weekly/',at:now,out:rel||undefined,s:1,x:{scene:'Unusual US stock change',why:x.delta<x.usual?'Less in storage than usual for the season points to tight supply.':'More in storage than usual for the season points to weak demand or ample supply.',m:{[k]:clamp(sg*x.surprise/2.5)}},from:'Official data'})}
+ // Prices arrive one to several days late, so a story is kept until three closes that include it have been judged. Without this, weekend news was dropped before it could ever count as priced in.
+ const live=new Set(stories.map(s=>s.id));b.watch=(b.watch||[]).filter(w=>now-(w.out??w.at)<9*day&&!live.has(w.id));stories.push(...b.watch);b.watch=stories.filter(s=>s.x&&Object.values(s.x.m).some(v=>Math.abs(v*s.s)>=.4)&&now-(s.out??s.at)<9*day).map(({id,title,url,at,out,s,x,from})=>({id,title,url,at,out,s,x,from})).slice(0,60);
+ const closes=(k,s)=>days(S[k]).filter(d=>d>nyDate(s.out??s.at)).length;
  for(const s of stories){
   if(!s.x)continue;
   const oily=/Middle East|oil producers|Oil supply/.test(s.x.scene),tilt=!oily||!threat?1:/Stated|Likely/.test(threat)?1.15:threat==='Unlikely'?.8:1,cause=tilt===1?'':tilt>1?'The lead thinks threats like this are driving oil prices now, so it counts for more.':'The lead does not think threats like this are driving oil prices now, so it counts for less.';
   const main=Object.entries(s.x.m).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))[0];
   // Every story with a guess is scored later against what prices really did, traded or not.
-  if(main&&!b.news.some(n=>n.id===s.id)&&Math.abs(main[1])>=.15)b.news.push({id:s.id,title:s.title,url:safe(s.url),at:now,k:main[0],dir:Math.sign(main[1]),scene:s.x.scene});
+  if(main&&!b.news.some(n=>n.id===s.id||n.k===main[0]&&n.scene===s.x.scene&&now-n.at<2*day)&&Math.abs(main[1])>=.15)b.news.push({id:s.id,title:s.title,url:safe(s.url),at:now,k:main[0],dir:Math.sign(main[1]),scene:s.x.scene});
   if(b.orders.some(o=>o.id===s.id))continue;
-  const opts=Object.entries(s.x.m).filter(([k])=>views[k]).map(([k,m])=>judge(k,clamp(m*s.s*tilt),views[k])).map(o=>o.priced?fade(o,views[o.k],S[o.k],{seen:views[o.k].date>=nyDate(s.out??s.at),lasting:oil.includes(o.k)?firm:''}):o),stamp=opts.map(o=>views[o.k].date).sort().at(-1)||'';if(!opts.length||b.log.some(l=>l.id===s.id&&l.stamp===stamp))continue;
+  const opts=Object.entries(s.x.m).filter(([k])=>views[k]).map(([k,m])=>judge(k,clamp(m*s.s*tilt),views[k])).map(o=>o.priced?fade(o,views[o.k],S[o.k],{seen:closes(o.k,s)>0,lasting:oil.includes(o.k)?firm:''}):o),stamp=opts.map(o=>views[o.k].date).sort().at(-1)||'';for(const o of opts)if(!o.no&&!o.style&&closes(o.k,s)>1)o.no='The news is already in several days of prices, so it is too late to follow.';
+  if(!opts.length||b.log.some(l=>l.id===s.id&&l.stamp===stamp))continue;
   opts.sort((a,b)=>!!a.no-!!b.no||Math.abs(b.total)-Math.abs(a.total));const pick=opts[0],v=views[pick.k];let no=pick.no,z={};
   if(!no&&now-Date.parse(v.date)>rules.fresh*(v.weekly?2.5:1)*day)no='Prices are too old to judge.';
   if(!no&&holds(sim,pick.k).length)no='There is already a trade in this market.';
+  // Ten headlines about one event are one event.
+  if(!no&&b.orders.some(o=>o.scene===s.x.scene&&now-o.at<5*day&&[...sim.open,...sim.waiting].some(p=>p.id===o.id&&p.k===o.k)))no='There is already a trade on this event.';
   if(!no&&sim.open.length+sim.waiting.length>=rules.maxOpen)no='The limit of '+rules.maxOpen+' open trades is reached.';
   if(!no){z=size(sim,pick.k,v.sigma,rules,pick.risk||rules.risk);if(z.size<200)no='Risk limits leave no room for another trade.'}
   const rec={id:s.id,at:now,stamp,title:s.title,url:safe(s.url),scene:s.x.scene,why:s.x.why,from:s.from,k:pick.k,dir:pick.dir,total:pick.total,parts:pick.parts,no,...(cause?{cause}:{}),...(pick.style?{style:pick.style,past:pick.past,weak:pick.weak}:{})};
@@ -191,8 +207,8 @@ export function run({paper,prices,state,reports,pins,why=null,now=Date.now()}){
   b.log=b.log.filter(l=>l.id!==s.id||!l.no);b.log.unshift(rec);
   if(!no){b.orders.push({id:s.id,at:now,k:pick.k,dir:pick.dir,size:z.size,stop:z.stop,...(!pick.style&&v.weekly?{hold:4}:{}),...(pick.style?{style:pick.style,target:pick.target,hold:pick.hold,past:pick.past,weak:pick.weak}:{}),title:s.title,url:safe(s.url),scene:s.x.scene,why:s.x.why,parts:pick.parts,seen:v.drivers.map(({name,move,corr,pull})=>({name,move,corr,pull})),facts:v.facts});sim=simulate(b.orders,S,b.start,now)}
  }
- // Leave early when a pinned story reverses.
- for(const o of b.orders)if(!o.quit&&o.style!=='fade'){const s=stories.find(s=>s.id===o.id);if(s?.x&&(s.x.m[o.k]||0)*o.dir<0)o.quit={at:now,why:'The story reversed'}}
+ // Leave early when newer news points clearly the other way for that market. A headline never rewrites itself, so waiting for the same story to change would wait forever.
+ for(const o of b.orders)if(!o.quit&&o.style!=='fade'){const s=stories.find(s=>s.x&&s.id!==o.id&&(s.out??s.at)>o.at&&(s.x.m[o.k]||0)*s.s*o.dir<=-.35);if(s)o.quit={at:now,why:'Newer news pointed the other way',by:s.title.slice(0,140)}}
  b.log=b.log.slice(0,200);b.news=b.news.slice(-400);sim=simulate(b.orders,S,b.start,now);
  return {paper:b,market:{at:now,start:b.start,rules,equity:+sim.equity.toFixed(2),cash:rules.start,costs:+sim.costs.toFixed(2),curve:sim.curve.slice(-520),spx:S.SPX||{},open:sim.open,waiting:sim.waiting,closed:sim.closed.slice(-200),log:b.log.slice(0,40),views:Object.values(views).map(({sigma,z3,...v})=>v),companies:companies(ctx),crack:ctx.crackNow,metrics:score(sim,S,rules),news:newsCheck(b.news,S)}};
 }

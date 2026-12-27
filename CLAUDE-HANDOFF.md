@@ -35,6 +35,21 @@ Live: https://strmzr.github.io/Zaluea/ · main is authoritative. hosted-phone-ap
 - cloud/prices.mjs: EIA spot energy (public, daily page plus weekly history), Treasury yields, ECB rates. FRED bans automated reading and Stooq needs a key, so neither is used. No signup-free source allows automated company stock prices.
 - cloud/market.mjs + metrics.mjs: paper trading only. Never connect a broker. Story -> shock() -> judge() with related markets (measured by ridge regression over 120 days), trend, supply data. simulate() replays all orders, filling at the first close dated after the decision. paper.json holds orders, market.json is what the Paper tab shows. Metrics were checked against NumPy in cloud/market.test.mjs.
 
+## Leaders and their posts (2026-12-27)
+
+- cloud/voices.mjs holds the list of people (name and reach only, no job titles, because offices change). It feeds the Leaders manager. Same rules for everyone on the list.
+- Leader posts, read directly: Trump from trumpstruth.org/feed (independent archive, open robots.txt, every 5 minutes), Vance from the public Bluesky API (every 15 minutes). One short quote per post, only if it is about the economy, trade, energy or war. Reposts, shared articles and personal posts are dropped.
+- Leader statements, from the press: GDELT headlines where a listed person speaks, needing two outlets with their own wording. This is how X posts by Musk and others get in. X has no free reading: the API costs $0.005 a post and scraping is not allowed. Do not scrape X or Truth Social.
+- weighVoice(): talk is never Major, only a step (signed, ordered, effective on a date) is.
+
+## Trading fixes (2026-12-27, before the first trade)
+
+- Sea mines were read as an accident or as metal mining. "Ceasefire ends" was read as easing. Peace deals and ruled-out attacks gave no signal.
+- Stories were dropped after two days, before late prices could include them, so mean reversion could hardly ever fire. They are now kept in paper.watch for nine days. A story already in two or more closes is never followed, only faded.
+- "The story reversed" could never fire. A trade now closes early when newer news points the other way for that market.
+- Currencies share one 50% limit, since all are bets on the dollar. One open trade per event. The news check counts an event once.
+- Open design questions: related markets and trend are measured on prices from before the news, so they are background, not confirmation. The past-month trend can veto a real shock. There is no expected value for scheduled data, so rate decisions and US figures are judged without knowing what was priced in. EIA spot prices are not tradable and ignore the cost of holding futures.
+
 ## The map (rebuilt 2026-12-26)
 
 - hosted/map.mjs is the chart engine (drag, glide, pinch, wheel, double tap, flights, names, border). It knows nothing about reports. app.mjs owns markers, groups and the pop-up.

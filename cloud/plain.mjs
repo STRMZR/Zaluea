@@ -47,6 +47,8 @@ export function plain(r){
  if(a?.basis==='full')return {headline:t,stop:matters(t,[a.quote,a.reply]),text:'The manager read the full article ('+a.words+' words). It says: “'+a.quote.replace(/[“”]/g,'"')+'”'};
  if(a?.basis==='summary')return {headline:t,stop:matters(t,[a.quote]),text:'From the publisher\'s own summary, not the full article: “'+a.quote.replace(/[“”]/g,'"')+'”'};
  if(a&&a.tries>=3)return {headline:t,text:'Headline only. The article could not be read automatically.'};
+ if(r.role==='Leader posts')return {headline:t,text:m};
+ if(r.role==='Leader statements')return {headline:t,text:m+' This is the press reporting what was said. The post or speech itself was not read.'};
  if(/ coverage$/.test(r.role))return {headline:t,text:m+' Several outlets can still be repeating one original report, so this means widely reported, not confirmed.'};
  if(r.role==='Central bank')return {headline:t,text:(m||'Published by the Federal Reserve.')+' Open the source for the decision itself.'};
  if(['Regional press','Official statements','Sanctions and export controls','Company data','Canal notices'].includes(r.role))return {headline:t,text:m+(r.role==='Regional press'?' This is one publisher\'s account, and only the headline was read.':'')};

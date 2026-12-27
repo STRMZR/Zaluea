@@ -1,9 +1,10 @@
 // The app's own searchable index of world news headlines, one small file a day, made from the GDELT files it already downloads. Headlines and links only. AGPL-3.0-only.
 import fs from 'node:fs';
+import {voice} from './voices.mjs';
 const day=864e5,min=6e4;
 const subject=/\b(?:oil|crude|brent|opec\+?|gasoline|diesel|natural gas|lng|propane|coal|refiner\w+|pipelines?|electricity|power grid|copper|nickel|aluminum|aluminium|iron ore|steel|lithium|rare[- ]earths?|uranium|gold prices?|silver prices?|zinc|mining|wheat|corn|soybeans?|rice|palm oil|coffee|cocoa|sugar|grain|fertili[sz]er|crops?|harvest|lumber|treasury yields|bond yields|dollar|euro|sterling|yen|yuan|won|rupee|rupiah|peso|lira|rand|shekel|brazilian real|currency|central bank|interest rates?|inflation|recession|gdp|imf|default|tariffs?|sanctions?|export controls?|trade (?:deal|war|talks)|embargo|semiconductors?|chipmakers?|tsmc|nvidia|factory|supply chains?|tankers?|cargo ships?|container ships?|shipping|strait|canal|red sea|hormuz|houthi\w*|ports? (?:strike|closed|closure)|airspace|air traffic|faa|airports? (?:delays?|closed|closure|chaos)|flight (?:delays?|cancellations?)|flights? (?:delayed|cancel\w+|grounded|suspended)|airlines?|nato|missiles?|drones?|air ?strikes?|ceasefire|troops|invasion|nuclear|coup|martial law|earthquake|hurricane|typhoon|cyclone|volcano)\b/i;
 const junk=/\b(?:football|soccer|cricket|nba|nfl|nhl|mlb|rugby|golf|tennis|playoffs?|touchdown|quarterback|box office|movie|film|album|celebrity|recipe|horoscope|lottery|obituary|wedding|bitcoin|crypto\w*|ethereum|price target|stock (?:rating|position)|shares (?:sold|bought|acquired)|insider|dividend|earnings call|q[1-4] 20\d\d|market size|cagr|webinar|coupon|deals? of the day|video game|nintendo|playstation)\b/i;
-export const keep=t=>t.length>=25&&t.length<=200&&subject.test(t)&&!junk.test(t)&&!/\bM ?[0-5]\.\d\b/.test(t);
+export const keep=t=>t.length>=25&&t.length<=200&&(subject.test(t)&&!junk.test(t)||!!voice(t))&&!/\bM ?[0-5]\.\d\b/.test(t);
 const plain=t=>t.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(),stampDay=t=>new Date(t).toISOString().slice(0,10),stamp=t=>new Date(t).toISOString().replace(/\D/g,'').slice(0,14);
 // Rows are [title, site, link, time in minutes, how many sites ran the same headline].
 export function add(shards,rows,perDay=7000){

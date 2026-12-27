@@ -3,6 +3,7 @@
 import {inflateRawSync} from 'node:zlib';
 import {macroRole,outletsNeeded} from './macro.mjs';
 import {backlog,keep as worthKeeping} from './news.mjs';
+import {voice} from './voices.mjs';
 const min=60000,base='https://data.gdeltproject.org/gdeltv2/';
 export const stampTime=s=>Date.UTC(+s.slice(0,4),s.slice(4,6)-1,+s.slice(6,8),+s.slice(8,10),+s.slice(10,12)),timeStamp=t=>new Date(t).toISOString().replace(/\D/g,'').slice(0,14);
 const kinds=[
@@ -22,7 +23,7 @@ export function alike(a,b){const x=words(a),y=words(b);let n=0;for(const w of x)
 const same=(a,b)=>{const x=words(a),y=words(b);let n=0;for(const w of x)if(y.has(w))n++;return n/(x.size+y.size-n||1)>=.65};
 const plainTitle=t=>[...words(t)].sort().join(' ');
 const site=d=>{const p=String(d).toLowerCase().replace(/^www\./,'').split('.');return p.slice(-(p.length>2&&p.at(-2).length<=3?3:2)).join('.')};
-export function classify(t){if(t.length<25||t.length>240||noise.test(t))return null;return event.test(t)&&kinds.find(([,re])=>re.test(t))?.[0]||macroRole(t)}
+export function classify(t){if(t.length<25||t.length>240)return null;if(voice(t))return 'Leader statements';if(noise.test(t))return null;return event.test(t)&&kinds.find(([,re])=>re.test(t))?.[0]||macroRole(t)}
 // One zip entry -> article rows that pass the topic filter.
 export function readFile(buf,at){
  if(buf.readUInt32LE(0)!==0x04034b50)throw Error('Unexpected GDELT file');

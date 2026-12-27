@@ -8,12 +8,14 @@ const day=864e5,news=new Set(['World news','Maritime press','Executive statement
 // Names that can tie two stories together, with one fixed point each. A pin sits at country or sea level, never at a guessed spot.
 const broad=new Set(['United States','China','UK','India']),groups=new Set(['Houthis','Hezbollah','Hamas','Strait of Hormuz','Red Sea','Suez Canal','Panama Canal']);
 const S=[['ships',/\b(?:tankers?|ships?|vessels?|seafarers?|ferry|ferries|cargo|maritime|coast guard|shipping|ports?|canal|strait)\b/i],['aviation',/\b(?:airports?|airspace|airlines?|flights?|aircraft|travel)\b/i],['energy',/\b(?:oil|crude|refiner\w+|pipelines?|LNG|diesel|fuel|gas|power grid|opec\+?)\b/i],['security',/\b(?:NATO|troops|airspace|ceasefire|truce|peace (?:deal|talks)|invasion|military|nuclear)\b/i],['interest rates and money',/\b(?:central bank|interest rates?|inflation|default|currency|bank rate|FOMC|monetary policy)\b/i],['metals',/\b(?:copper|nickel|lithium|iron ore|alumin(?:i)?um|steel|rare[- ]earths?|uranium|mining|mines?)\b/i],['food',/\b(?:wheat|corn|rice|soy\w*|palm oil|coffee|cocoa|sugar|grains?|fertili[sz]ers?|crops?|harvest)\b/i],['trade',/\b(?:tariffs?|sanctions?|export (?:ban|controls?|curbs)|trade (?:deal|war|talks)|embargo)\b/i],['chips',/\b(?:semiconductors?|chips?|chipmakers?|TSMC|foundry)\b/i]];
+// Sea mines are weapons, never a mining site.
+export const seaMine=t=>/\b(?:naval|sea) mines?\b|\b(?:hit\w*|str(?:ikes?|iking|uck)|laid|lays?|laying|clear\w*|sweep\w*)\b[^.]{0,25}\bmines?\b|\bmine(?:d|sweep\w*| (?:attack|blast))\b|\bmines?\b[^.]{0,30}\b(?:strait|hormuz|red sea|black sea|gulf|shipping lanes?)\b/i.test(t)&&/\b(?:tankers?|ships?|vessels?|strait|hormuz|naval|navy|sea|gulf|shipping)\b/i.test(t);
 const K=[['labor action',/\b(?:walkout|union|workers? strike|dock strike)\b/i],['attack',/\b(?:strikes?|attack\w*|missiles?|drones?|bomb\w*|shell\w*|seiz\w*)\b/i],['accident',/\b(?:collid\w*|collision|capsiz\w*|sank|sinks?|sinking|aground|crash\w*|explosion|fire)\b/i],['severe weather',/\b(?:storms?|snow|flood\w*|hurricane|typhoon|cyclone|landslides?|quake|earthquake)\b/i],['unrest',/\b(?:protests?|unrest|riots?|blockade)\b/i],['closure',/\b(?:clos(?:ed|es|ure)|shut\w*|suspend\w*|halt\w*|outage)\b/i]];
 const label={'labor action':'labor action',attack:'attacks or seizures',accident:'accidents','severe weather':'severe weather',unrest:'unrest',closure:'closures'},home={Houthis:'Yemen',Hezbollah:'Lebanon',Hamas:'Gaza'};
 const words=r=>[r.title,r.article?.quote,r.article?.reply].filter(Boolean).join(' ');
 export function traits(r){
- const all=words(r),kinds=K.filter(([,re])=>re.test(r.title)).map(([n])=>n);
- return {names:N.filter(([,re])=>re.test(all)).map(([n])=>n),subjects:S.filter(([,re])=>re.test(r.title)).map(([n])=>n),kinds:kinds.includes('labor action')?['labor action']:kinds};
+ const all=words(r),mined=seaMine(r.title),kinds=[...new Set([...K.filter(([,re])=>re.test(r.title)).map(([n])=>n),...(mined?['attack']:[])])];
+ return {names:N.filter(([,re])=>re.test(all)).map(([n])=>n),subjects:S.filter(([n,re])=>re.test(r.title)&&!(mined&&n==='metals')).map(([n])=>n),kinds:kinds.includes('labor action')?['labor action']:kinds};
 }
 const share=(a,b)=>a.filter(x=>b.includes(x));
 // Says exactly what two stories have in common, or nothing. This never claims that one caused the other.
