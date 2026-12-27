@@ -33,6 +33,7 @@ test('one bad sentence is dropped and the rest is kept',async()=>{
  let n=0;const o=await checked({ask:async()=>{n++;return {review:'Two oil tankers caught fire near Iran after hitting a mine. This may raise 40 new questions.'}}},'','Headline: Iran says two oil tankers caught fire after hitting a mine',['review']);assert.equal(n,1);assert.equal(o.review,'Two oil tankers caught fire near Iran after hitting a mine.');assert.ok(o.cut.length);
 });
 test('the top story always opens the briefing',async()=>{
- const ai={ask:async s=>s.startsWith('You are the lead')?{brief:'The attack could threaten 900 ships. The crew is safe, and no other report is linked to it yet.',watch:'Look for the name of the ship.'}:good},n=await write({view:view([r('a')]),notes:{},ai});
- assert.equal(n.lead.text,'A drone hit an oil tanker off Yemen and the crew is safe. The crew is safe, and no other report is linked to it yet.');
+ const ai={ask:async s=>s.startsWith('You are the lead')?{brief:'The attack could threaten 900 ships. The crew is safe off Yemen, and no other report about an oil tanker is linked to this one yet.',watch:'Look for the name of the ship.'}:good},n=await write({view:view([r('a')]),notes:{},ai});
+ assert.equal(n.lead.text,'A drone hit an oil tanker off Yemen and the crew is safe. The crew is safe off Yemen, and no other report about an oil tanker is linked to this one yet.');
+ const none=await write({view:view([r('a')]),notes:{},ai:{ask:async s=>s.startsWith('You are the lead')?{brief:'900 ships.',watch:''}:good}});assert.equal(none.lead.text,'A drone hit an oil tanker off Yemen and the crew is safe.','a failed briefing falls back to checked reviews');
 });

@@ -64,7 +64,10 @@ export async function write({view,notes,ai,now=()=>Date.now(),deadline=Infinity,
  if(top.length&&(lead?.v!==key||now()-lead.at>2*hour)){ // Always, even when the managers used up the time.
   const input=top.map((x,i)=>{const r=live.get(x.id),n=byId[x.id];return (i+1)+'. '+x.title+(r?' ('+(names.get(r.track)||r.track)+' manager, first reported '+ago(age({...r,ends:0}))+')':' (pattern the team is tracking)')+'\n   '+(n?.text||r?.text||x.why)+(n?.unknown?' Open question: '+n.unknown:'')}).join('\n')+'\n\nLinks found so far:\n'+(view.ties.filter(t=>top.some(x=>x.id===t.a)&&top.some(x=>x.id===t.b)).slice(0,5).map(t=>'- '+live.get(t.a)?.title+' + '+live.get(t.b)?.title+': '+t.why).join('\n')||'- none');
   const out=await checked(ai,leadPrompt,input,['brief','watch'],{maxTokens:340,min:80,tries:3,extra:'linked to'});
-  if(out.rejected)log('LEAD REJECTED '+out.rejected.join(', '));else{
+  const start_=x=>byId[x.id]?.text?.split(/(?<=[.!?]) (?=[A-Z“"])/)[0];
+  if(out.rejected){ // Better the managers' own checked openings than an old briefing.
+   const told=top.map(start_).filter(Boolean).slice(0,3);log('LEAD REJECTED '+out.rejected.join(', '));if(told.length)lead={v:key,at:now(),text:told.join(' '),watch:byId[top[0].id]?.unknown||'',ids:top.map(x=>x.id)};
+  }else{
    // The top story must never be missing. If the lead's opening failed the check, the manager's own checked words open the briefing.
    const n=byId[top[0].id],open=out.beheaded&&n?.text?n.text.split(/(?<=[.!?]) (?=[A-Z“"])/)[0]:'';
    lead={v:key,at:now(),text:(open&&!out.brief.includes(open)?open+' ':'')+out.brief,watch:out.watch,ids:top.map(x=>x.id)};log('LEAD'+(out.cut?' [cut: '+out.cut.join(', ')+']':'')+'\n   > '+lead.text+'\n   ? '+lead.watch)}
