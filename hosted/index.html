@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#1a2a37">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='4' fill='%231a2a37'/%3E%3Cg fill='none' stroke='%23f3d58a' stroke-width='1.6'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M12 4v16M12 4c-5 4-5 12 0 16M12 4c5 4 5 12 0 16'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preload" href="fonts/barlow-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 <script>try{document.documentElement.dataset.theme=(t=>t==="auto"||!t?(t&&matchMedia("(prefers-color-scheme:light)").matches?"day":"dusk"):t)(localStorage.getItem("scheme"))}catch{}</script>
 </head><body data-view="map">
 <header id="top">
@@ -18,7 +18,8 @@
 <main>
  <section id="vmap" aria-label="Map">
   <svg id="map" role="img" aria-label="World map of current reports"></svg>
-  <svg id="frame" aria-hidden="true"></svg>
+  <div id="hand"></div>
+  <div id="zoom" role="group" aria-label="Map zoom"><button id="zin" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button id="zout" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><button id="zworld" aria-label="Show the whole map"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16"/></svg></button></div>
   <article id="pop" aria-live="polite"><header><span id="by"></span><button id="close" class="quiet icon" aria-label="Close report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><h2 id="head"></h2><p id="text"></p><p id="across"></p><div id="lead"></div><footer><span id="src"></span><button id="prev" class="quiet icon" aria-label="Previous report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button><button id="next" class="quiet icon" aria-label="Next report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button></footer></article>
   <button id="strip"><b>Lead</b><span class="two"><span id="stripline">Waiting for the first reports</span><small id="fresh"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5l6-6 6 6"/></svg></button>
  </section>
@@ -47,10 +48,9 @@
  <fieldset class="schemes" id="schemes"><legend>Color scheme</legend></fieldset>
  <label class="field"><span>How often this device refreshes</span><select id="pace"><option value="15">Every 15 seconds</option><option value="60" selected>Every minute</option><option value="300">Every 5 minutes</option></select></label>
  <h3>Map key</h3>
- <ul class="key"><li><svg viewBox="-12 -12 24 24"><path class="lz" d="M0-6L6 0 0 6-6 0z"/></svg>Major or significant event</li><li><svg viewBox="-12 -12 24 24"><circle class="dot" r="4.5"/></svg>Minor event or local delay</li><li><svg viewBox="-12 -20 24 24"><path class="pinmark" d="M0 0C-3 -7 -8 -10 -8 -16A8 8 0 1 1 8 -16C8 -10 3 -7 0 0ZM3 -16A3 3 0 1 0 -3 -16A3 3 0 1 0 3 -16Z"/></svg>Pinned by the lead</li><li><svg viewBox="-12 -12 24 24"><circle class="wait" r="4.5"/></svg>Waiting for review</li><li><svg viewBox="-12 -12 24 24"><path class="way" d="M-11 5Q0 -9 11 3"/></svg>Path of affected flights</li></ul>
+ <ul class="key"><li><svg viewBox="-12 -12 24 24"><path class="lz" d="M0-6L6 0 0 6-6 0z"/></svg>Major or significant event</li><li><svg viewBox="-12 -12 24 24"><circle class="dot" r="4.5"/></svg>Minor event or local delay</li><li><svg viewBox="-12 -20 24 24"><path class="pinmark" d="M0 0C-3 -7 -8 -10 -8 -16A8 8 0 1 1 8 -16C8 -10 3 -7 0 0ZM3 -16A3 3 0 1 0 -3 -16A3 3 0 1 0 3 -16Z"/></svg>Pinned by the lead</li><li><svg viewBox="-12 -12 24 24"><circle class="wait" r="4.5"/></svg>Waiting for review</li><li><svg viewBox="-12 -12 24 24"><path class="way" d="M-11 5Q0 -9 11 3"/></svg>Path of affected flights</li><li><svg viewBox="-12 -12 24 24"><circle class="many" r="9"/><text class="manyn" y=".5">3</text></svg>Reports in one spot</li><li><svg viewBox="-12 -12 24 24"><path class="contested" d="M-11 0H11"/></svg>Contested border</li></ul>
  <h3>About the data</h3>
- <p class="soft">Reports come from public sources: the FAA, White House, Federal Reserve, US Energy Information Administration, GDACS, National Hurricane Center, Aviation Weather Center, IMF PortWatch, European Central Bank, Bank of England, Bank of Japan, Bank of Canada, BIS, WTO, US Federal Register, US Bureau of Economic Analysis, Panama Canal Authority, Taiwan Stock Exchange, Shanghai Metals Market, ANTARA, Agência Brasil, The Astana Times, AllAfrica, BBC, The Maritime Executive and <a href="https://www.gdeltproject.org/" target="_blank" rel="noopener noreferrer">The GDELT Project</a>. Map outlines are based on World Monitor, © Elie Habib, AGPL-3.0.</p>
+ <p class="soft">Reports come from public sources: the FAA, White House, Federal Reserve, US Energy Information Administration, GDACS, National Hurricane Center, Aviation Weather Center, IMF PortWatch, European Central Bank, Bank of England, Bank of Japan, Bank of Canada, BIS, WTO, US Federal Register, US Bureau of Economic Analysis, Panama Canal Authority, Taiwan Stock Exchange, Shanghai Metals Market, ANTARA, Agência Brasil, The Astana Times, AllAfrica, BBC, The Maritime Executive and <a href="https://www.gdeltproject.org/" target="_blank" rel="noopener noreferrer">The GDELT Project</a>. Map shapes and names are from Natural Earth, public domain. Built on World Monitor, © Elie Habib, AGPL-3.0.</p>
 </dialog>
-<script src="world.js"></script>
-<script type="module" src="app.mjs?v=11"></script>
+<script type="module" src="app.mjs?v=12"></script>
 </body></html>

@@ -35,6 +35,15 @@ Live: https://strmzr.github.io/Zaluea/ · main is authoritative. hosted-phone-ap
 - cloud/prices.mjs: EIA spot energy (public, daily page plus weekly history), Treasury yields, ECB rates. FRED bans automated reading and Stooq needs a key, so neither is used. No signup-free source allows automated company stock prices.
 - cloud/market.mjs + metrics.mjs: paper trading only. Never connect a broker. Story -> shock() -> judge() with related markets (measured by ridge regression over 120 days), trend, supply data. simulate() replays all orders, filling at the first close dated after the decision. paper.json holds orders, market.json is what the Paper tab shows. Metrics were checked against NumPy in cloud/market.test.mjs.
 
+## The map (rebuilt 2026-12-26)
+
+- hosted/map.mjs is the chart engine (drag, glide, pinch, wheel, double tap, flights, names, border). It knows nothing about reports. app.mjs owns markers, groups and the pop-up.
+- Smoothness rule: a drag only moves finished layers with CSS transforms. hosted/map-paint.mjs paints land in a worker, one sheet at a time, larger than the screen; a low-detail world sheet sits under it. Browsers without OffscreenCanvas paint on the main thread. Never redraw land or measure layout per frame.
+- Markers and names sit on one sliding SVG and are laid out again only after 5% zoom or half a screen of movement.
+- Shapes: cloud/land.mjs builds hosted/land.mjs and land-fine.mjs (loaded when zoomed in) from Natural Earth 1:50m, public domain. Contested borders are dashed. The map takes no side.
+- A tap on empty map, on the open marker, the X or Escape closes the pop-up, and it stays closed until a marker is tapped. The map does not move by itself for 3 minutes after a touch (IDLE).
+- Reports within 20 px share a marker with a count; arrows step through them.
+
 ## Emphasis and freshness (2026-12-26)
 
 - hosted/ink.mjs styles all text the agents write: bold for who, how much and how sure; italic for quotes and doubts; underline for dates and times. Limits per paragraph keep it useful. New agent text must go through it: `rich:` in el() or `ink(text)`. It builds text nodes, never HTML.
