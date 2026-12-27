@@ -61,8 +61,8 @@ const urgent=(r,p)=>r.priority>=2||p.stop||p.delay>=60;
 export function present(reports,items,search=null){
  // An early report that has since been confirmed takes the newer wording.
  const latest=new Map(items.map(x=>[x.id,x]));reports=reports.map(r=>/^Early report/.test(r.remarks||'')&&latest.get(r.id)?.remarks?{...r,remarks:latest.get(r.id).remarks}:r);
- // A story can turn out to be older than first thought. It is never made younger.
- reports=reports.map(r=>latest.get(r.id)?.releasedAt<r.releasedAt?{...r,releasedAt:latest.get(r.id).releasedAt}:r);
+ // A story can turn out to be older than first thought. Publishers that refresh their own time never make it younger; the news index is followed both ways.
+ reports=reports.map(r=>latest.get(r.id)?.releasedAt<r.releasedAt||/coverage$/.test(r.role)&&latest.get(r.id)?.releasedAt?{...r,releasedAt:latest.get(r.id).releasedAt}:r);
  const rows=reports.map(r=>({r,p:plain(r)})),status=new Map(items.filter(x=>x.role==='Airport disruptions').map(x=>[x,plain(x)]).filter(([,p])=>p.status).map(([x,p])=>[p.code,{x,p}])),here=new Set(reports.map(r=>r.id)),spots=new Map(items.filter(x=>x.area).map(x=>[x.id,{place:x.place,lat:x.lat,lon:x.lon,area:true}]));
  return rows.map(({r,p})=>{
   r={...r};delete r.outlets;

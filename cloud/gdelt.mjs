@@ -59,7 +59,7 @@ export function stories(pool,old=[],covered=[],now=Date.now(),perDay=44,perRun=6
    const s=out[i],all=read(g.rows);if(s.early&&all.own>=need){delete s.early;Object.assign(s,{outlets:all.own,sites:all.sites,count:all.count})}
    // The newest headline takes over when the story has moved on. Its first report stays on record as "since".
    const next=g.rows.filter(r=>r.at>=s.at+2*hour&&now-r.at<4*hour&&alike(r.t,s.title)&&changed(r.t,s.title)),n=read(next);
-   if(next.length&&(n.own>=2||official.test(n.best.t)||known.includes(n.best.d)))out[i]={title:n.best.t,url:n.best.u,at:next[0].at,role:g.role,outlets:n.own,sites:n.sites,count:n.count,since:s.since||s.at,dated:2,...(n.own<2?{early:true}:{})};
+   if(next.length&&(n.own>=2||official.test(n.best.t)||known.includes(n.best.d)))out[i]={title:n.best.t,url:n.best.u,at:next[0].at,role:g.role,outlets:n.own,sites:n.sites,count:n.count,since:s.since||s.at,dated:3,...(n.own<2?{early:true}:{})};
    continue;
   }
   if(covered.some(t=>g.rows.some(r=>alike(t,r.t))))continue;
@@ -76,6 +76,8 @@ export function stories(pool,old=[],covered=[],now=Date.now(),perDay=44,perRun=6
 const force=/\b(?:strikes?|struck|attack\w*|bomb\w*|missiles?|drones?|shell\w*|mines?|explo\w+|fire|hit(?:s|ting)?|seiz\w+)\b/i;
 // When the world first wrote about it, from the app's own headline index. A story is as old as its first report, not as its second.
 export function firstReport(x,rows){let at=x.at;const w=words(x.title),close=t=>{const y=words(t);let n=0;for(const v of w)if(y.has(v))n++;return n>=4&&n/Math.min(w.size,y.size)>=.55&&!apart(x.title,t)&&(!force.test(x.title)||force.test(t))},near=rows.filter(r=>r.at<x.at&&close(r.title)&&!changed(x.title,r.title)).sort((a,b)=>b.at-a.at);for(const r of near){if(at-r.at>16*60*min)break;at=r.at}return at}
+// The earliest index entry with this very headline, used to undo a wrong time before looking again.
+export function ownTime(x,rows){const own=rows.filter(r=>r.url===x.url||same(r.title,x.title)&&!changed(x.title,r.title)&&(!force.test(x.title)||force.test(r.title)));const at=own.length?Math.min(...own.map(r=>r.at)):x.at;return at-x.at>6*60*min?at:x.at}
 // Files are named by the clock, every 15 minutes. A new one can be missing for up to an hour, so the latest ones are tried on every run and older ones every 12 minutes for 2 hours, then skipped.
 export function gdeltFiles(s,now=Date.now()){
  const newest=Math.floor((now-5*min)/(15*min))*15*min,done=new Set(s?.done||[]),tried=s?.tried||{},out=[];
