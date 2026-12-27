@@ -6,14 +6,14 @@ import {compile,tracks} from '../meridian/reviewer.mjs';
 import {locate} from './places.mjs';
 import {gdelt,gdeltDue} from './gdelt.mjs';
 import {refresh} from './prices.mjs';
-import {owner} from './macro.mjs';
+import {kept,owner} from './macro.mjs';
 import {bea,sources} from './sources.mjs';
 import {signature} from '../meridian/track.mjs';
 const track=new Map(tracks.flatMap(t=>t.roles.map(r=>[r,t.id]))),skip=new Set(['Flight samples','Coastal AIS']);
 // Pure: turns compiled facts into releases not seen before. Kept separate so it can be tested.
 function candidates(facts){
  const passages=facts.filter(f=>f.role==='Tanker transits'&&!f.stale);
- const list=facts.filter(f=>!f.stale&&!skip.has(f.role)&&f.role!=='Tanker transits'&&!/hurricane season runs/i.test(f.title));
+ const list=facts.filter(f=>!f.stale&&!skip.has(f.role)&&f.role!=='Tanker transits'&&!/hurricane season runs/i.test(f.title)&&kept(f));
  // PortWatch publishes all passages together, so they are one release.
  if(passages.length){const at=Math.max(...passages.map(f=>f.at));list.push({...passages[0],id:'IMF-'+new Date(at).toISOString().slice(0,10),at,priority:Math.max(...passages.map(f=>f.priority)),title:'PortWatch daily tanker counts for '+passages.length+' passages',remarks:passages.sort((a,b)=>b.priority-a.priority).map(f=>f.title).join('. ')})}
  return list;

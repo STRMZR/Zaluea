@@ -39,7 +39,7 @@ export const sources={
  sanctions:{every:60,url:'https://www.federalregister.gov/api/v1/documents.json?conditions%5Bagencies%5D%5B%5D=foreign-assets-control-office&conditions%5Bagencies%5D%5B%5D=industry-and-security-bureau&order=newest&per_page=20',role:'Sanctions and export controls',from:'Published in the US Federal Register.',home:'United States',size:3,read:rules},
  canal:{every:180,url:'https://pancanal.com/en/maritime-services/advisory-to-shipping/',role:'Canal notices',from:bank+'Panama Canal Authority.',home:'Panama Canal',size:2,read:canal},
  taiwan:{every:720,url:'https://openapi.twse.com.tw/v1/opendata/t187ap05_L',role:'Company data',from:'Official filing with the Taiwan Stock Exchange.',home:'Taiwan',size:3,read:taiwan},
- smm:{every:30,url:'https://rss.metal.com/news/industry_news.xml',role:'Regional press',from:'Published by Shanghai Metals Market, a Chinese metals price service.',home:'China',size:2,read:smm},
+ smm:{every:30,url:'https://rss.metal.com/news/the_latest.xml',role:'Regional press',from:'Published by Shanghai Metals Market, a Chinese metals price service.',home:'China',size:2,read:smm},
  antara:{every:30,url:'https://en.antaranews.com/rss/business-investment.xml',role:'Regional press',from:'Published by ANTARA, Indonesia\'s state news agency.',home:'Indonesia',size:1,read:regional},
  brasil:{every:60,url:'https://agenciabrasil.ebc.com.br/en/rss/economia/feed.xml',role:'Regional press',from:'Published by Agência Brasil, Brazil\'s public news agency.',home:'Brazil',size:1,read:regional},
  astana:{every:60,url:'https://astanatimes.com/feed/',role:'Regional press',from:'Published by The Astana Times in Kazakhstan.',home:'Kazakhstan',size:1,read:regional},
