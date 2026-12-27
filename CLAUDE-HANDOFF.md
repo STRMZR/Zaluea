@@ -35,6 +35,16 @@ Live: https://strmzr.github.io/Zaluea/ · main is authoritative. hosted-phone-ap
 - cloud/prices.mjs: EIA spot energy (public, daily page plus weekly history), Treasury yields, ECB rates. FRED bans automated reading and Stooq needs a key, so neither is used. No signup-free source allows automated company stock prices.
 - cloud/market.mjs + metrics.mjs: paper trading only. Never connect a broker. Story -> shock() -> judge() with related markets (measured by ridge regression over 120 days), trend, supply data. simulate() replays all orders, filling at the first close dated after the decision. paper.json holds orders, market.json is what the Paper tab shows. Metrics were checked against NumPy in cloud/market.test.mjs.
 
+## Age, early reports and lines (2026-12-27)
+
+- A story is as old as the first report anywhere. firstReport() looks it up in the headline index. Before this, a story carried the time of the app's own first copy and could look 14 hours younger than it was.
+- Big stories show at once as "Early report" (known outlet, a named official source, or two sites). Never Major, never pinned, never traded, dropped after 6 hours without confirmation.
+- changed() lets a new development (more, another number, a reversal) replace an older headline. `since` keeps the first time. Before this it was hidden as already covered.
+- age(), weight(): full weight for 2 hours, then 1.8 points an hour, at most 55. From 6 hours a report says its age, from 12 it says "Old news" and leaves the map tour while newer ones exist. Notices still in force are not old.
+- Trading: openHours() since the first report. News counts less with each open hour and is never followed after 20.
+- Page: wake() abandons requests frozen by the phone. "Watcher stopped at" shows only after a finished check returned old data. newer() reloads the page when a new version is out.
+- Lines on the map can be tapped (lineAt, openLine). They show the reason on file and both reports, with the limit of what a link proves. "Similar topic elsewhere" matches are not drawn as lines.
+
 ## Leaders and their posts (2026-12-27)
 
 - cloud/voices.mjs holds the list of people (name and reach only, no job titles, because offices change). It feeds the Leaders manager. Same rules for everyone on the list.

@@ -6,7 +6,8 @@ import {compile,tracks} from '../meridian/reviewer.mjs';
 import {locate} from './places.mjs';
 import {gdelt,gdeltDue} from './gdelt.mjs';
 import {refresh} from './prices.mjs';
-import {save as saveNews} from './news.mjs';
+import {load as loadNews,save as saveNews} from './news.mjs';
+import {firstReport} from './gdelt.mjs';
 import {kept,owner} from './macro.mjs';
 import {bea,sources} from './sources.mjs';
 import {signature} from '../meridian/track.mjs';
@@ -27,7 +28,7 @@ export function newReleases(state,facts,now=Date.now()){
   seen[f.id]={sig,last:now};
   if(first&&(now-f.at>6*36e5||f.role==='Airport disruptions'))continue; // The first run sets a baseline instead of reviewing a day of old notices.
   if(was&&(f.role==='Airport disruptions'||['superseded','cancelled'].includes(f.status)))continue; // The replacing notice is its own release.
-  out.push({id:f.id,track:owner(f,track.get(f.role)),role:f.role,kind:was?'Updated':'New',title:f.title,remarks:f.remarks||f.description||'',status:f.status,replaces:f.replaces,was:f.was,priority:f.priority,releasedAt:f.at,ends:f.end,seenAt:now,url:f.url,...(f.home?{home:f.home}:{}),...(f.homeSize!=null?{homeSize:f.homeSize}:{})});
+  out.push({id:f.id,track:owner(f,track.get(f.role)),role:f.role,kind:was?'Updated':'New',title:f.title,remarks:f.remarks||f.description||'',status:f.status,replaces:f.replaces,was:f.was,priority:f.priority,releasedAt:f.at,ends:f.end,seenAt:now,url:f.url,...(f.since?{since:f.since}:{}),...(f.home?{home:f.home}:{}),...(f.homeSize!=null?{homeSize:f.homeSize}:{})});
  }
  for(const [k,v] of Object.entries(seen))if(now-v.last>14*864e5)delete seen[k];
  return out;
@@ -84,6 +85,7 @@ async function main(dir){
  const titles=['world','shipping','shanghai','antara','brasil','astana'].flatMap(k=>state.sources[k]?.value||[]).map(x=>x.title);
  const heard=[];if(gdeltDue(state.sources.gdelt,now))await task('gdelt',min,s=>gdelt(s,download,titles,now,r=>heard.push(...r)));
  if(heard.length){saveNews(dir,heard,now);console.log('News index: '+heard.length+' headlines read, '+(state.sources.gdelt.todo?.length||0)+' older files to go')}
+ {const undated=(state.sources.gdelt?.value||[]).filter(x=>!x.dated);if(undated.length){const rows=loadNews(dir,now-4*864e5,now);for(const x of undated){x.at=firstReport(x,rows);x.dated=true}}}
  const prices=load('prices.json',{}),book=load('paper.json',null);if(book?.start)prices.keep=new Date(book.start-400*864e5).toISOString().slice(0,10);
  const priced=await refresh(prices,get,now);store('prices.json',prices);if(priced.length)console.log('Prices: '+priced.join(', '));
  const view=compile(state,Date.now()),fresh=newReleases(state,view.facts).map(f=>({...f,...locate(f,state.sources.hazards?.value)}));
@@ -91,7 +93,7 @@ async function main(dir){
  // Keep what a replaced notice said, so the change can be stated from the source.
  const notices=new Map((state.sources.faa?.value||[]).map(x=>['FAA-'+x.key,x]));
  for(const f of view.facts){const p=notices.get(f.replaces);if(p)f.was={num:p.num,ends:p.end,title:p.title,basis:f.basis||'stated'}}
- const current={at:Date.now(),items:candidates(view.facts).filter(f=>!f.stale&&!['superseded','cancelled'].includes(f.status)&&!skip.has(f.role)).map(f=>({id:f.id,track:owner(f,track.get(f.role)),role:f.role,title:f.title,remarks:f.remarks||f.description||'',status:f.status,replaces:f.replaces,was:f.was,priority:f.priority,releasedAt:f.at,ends:f.end,url:f.url,...(f.homeSize!=null?{homeSize:f.homeSize}:{}),...(notices.get(f.id)?.flow?{flow:notices.get(f.id).flow}:{}),...locate(f,state.sources.hazards?.value)})).filter(r=>eligible(r))};
+ const current={at:Date.now(),items:candidates(view.facts).filter(f=>!f.stale&&!['superseded','cancelled'].includes(f.status)&&!skip.has(f.role)).map(f=>({id:f.id,track:owner(f,track.get(f.role)),role:f.role,title:f.title,remarks:f.remarks||f.description||'',status:f.status,replaces:f.replaces,was:f.was,priority:f.priority,releasedAt:f.at,ends:f.end,url:f.url,...(f.since?{since:f.since}:{}),...(f.homeSize!=null?{homeSize:f.homeSize}:{}),...(notices.get(f.id)?.flow?{flow:notices.get(f.id).flow}:{}),...locate(f,state.sources.hazards?.value)})).filter(r=>eligible(r))};
  store('current.json',current);
  queue=activeRows(current,[...fresh,...queue]);store('queue.json',queue);store('state.json',state);
  const health=Object.fromEntries(Object.entries(state.sources).map(([k,s])=>[k,{fetched:s.fetched,error:s.error,items:Array.isArray(s.value)?s.value.length:s.value?1:0,...(s.raw?{listed:s.raw}:{})}]));store('health.json',{at:Date.now(),health});

@@ -49,6 +49,7 @@ export function plain(r){
  if(a&&a.tries>=3)return {headline:t,text:'Headline only. The article could not be read automatically.'};
  if(r.role==='Leader posts')return {headline:t,text:m};
  if(r.role==='Leader statements')return {headline:t,text:m+' This is the press reporting what was said. The post or speech itself was not read.'};
+ if(/^Early report/.test(r.remarks||''))return {headline:t,text:m};
  if(/ coverage$/.test(r.role))return {headline:t,text:m+' Several outlets can still be repeating one original report, so this means widely reported, not confirmed.'};
  if(r.role==='Central bank')return {headline:t,text:(m||'Published by the Federal Reserve.')+' Open the source for the decision itself.'};
  if(['Regional press','Official statements','Sanctions and export controls','Company data','Canal notices'].includes(r.role))return {headline:t,text:m+(r.role==='Regional press'?' This is one publisher\'s account, and only the headline was read.':'')};
@@ -58,6 +59,8 @@ export function plain(r){
 const urgent=(r,p)=>r.priority>=2||p.stop||p.delay>=60;
 // Adds wording, plus questions and links that a source field can answer.
 export function present(reports,items,search=null){
+ // An early report that has since been confirmed takes the newer wording.
+ const latest=new Map(items.map(x=>[x.id,x]));reports=reports.map(r=>/^Early report/.test(r.remarks||'')&&latest.get(r.id)?.remarks?{...r,remarks:latest.get(r.id).remarks}:r);
  const rows=reports.map(r=>({r,p:plain(r)})),status=new Map(items.filter(x=>x.role==='Airport disruptions').map(x=>[x,plain(x)]).filter(([,p])=>p.status).map(([x,p])=>[p.code,{x,p}])),here=new Set(reports.map(r=>r.id)),spots=new Map(items.filter(x=>x.area).map(x=>[x.id,{place:x.place,lat:x.lat,lon:x.lon,area:true}]));
  return rows.map(({r,p})=>{
   r={...r};delete r.outlets;

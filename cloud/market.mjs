@@ -173,9 +173,11 @@ export function context(state,reports,pins,S,now=Date.now(),why=null){
 export function companies(ctx){return Object.entries(groups).map(([name,g])=>{const parts=g.parts(ctx).filter(p=>p[1]!=null).map(([n,v,why])=>({n,v:+clamp(v).toFixed(2),why})),t=parts.length?sum(parts.map(p=>p.v))/parts.length:0;return {name,note:g.note,score:+t.toFixed(2),view:Math.abs(t)<.12?'Mixed':t>0?'Helpful conditions':'Difficult conditions',parts}})}
 const safe=u=>/^https?:\/\//.test(u||'')?u:'';
 // Every story with real macro weight is judged, pinned or not. How much it counts comes from its importance score.
-export function events(reports,pins,now=Date.now()){const held=new Set(pins.map(p=>p.id));return reports.filter(r=>!held.has(r.id)&&(r.impact?.score||0)>=46&&now-r.releasedAt<2*day&&!/^(?:FAA|Airport|Disaster|Cyclones|Tanker)/.test(r.role||'')&&!/stocks$|products$/.test(r.role||'')).sort((a,b)=>b.impact.score-a.impact.score).slice(0,40).map(r=>({id:r.id,title:r.headline||r.title,url:r.url,at:r.at||now,out:r.releasedAt,s:clamp(r.impact.score/85,.5,1),x:shock(r),from:r.impact.level+' event'}))}
+export function events(reports,pins,now=Date.now()){const held=new Set(pins.map(p=>p.id));return reports.filter(r=>!held.has(r.id)&&!/^Early report/.test(r.remarks||'')&&(r.impact?.score||0)>=46&&now-r.releasedAt<2*day&&!/^(?:FAA|Airport|Disaster|Cyclones|Tanker)/.test(r.role||'')&&!/stocks$|products$/.test(r.role||'')).sort((a,b)=>b.impact.score-a.impact.score).slice(0,40).map(r=>({id:r.id,title:r.headline||r.title,url:r.url,at:r.at||now,out:r.releasedAt,s:clamp(r.impact.score/85,.5,1),x:shock(r),from:r.impact.level+' event'}))}
 // Raise this when stories are read differently, so skips made under the old rules are judged again.
-const reading=2;
+const reading=3;
+// Hours the main markets were open since the news. A weekend adds none, a normal weekday adds up fast.
+export function openHours(from,to){let n=0;for(let t=from+36e5;t<=to&&n<60;t+=36e5){const d=new Date(t-5*36e5),w=d.getUTCDay(),x=d.toISOString().slice(5,10);if(w>0&&w<6&&x!=='12-25'&&x!=='01-01')n++}return n}
 // One pass: study markets, judge each new story once per new price, place pretend orders, then score everything.
 export function run({paper,prices,state,reports,pins,why=null,search=null,now=Date.now()}){
  // What the lead concluded about the oil move decides how much oil stories count, and whether the move is likely to last.
@@ -189,7 +191,7 @@ export function run({paper,prices,state,reports,pins,why=null,search=null,now=Da
  const live=new Set(stories.map(s=>s.id));b.watch=(b.watch||[]).filter(w=>now-(w.out??w.at)<9*day&&!live.has(w.id));stories.push(...b.watch);b.watch=stories.filter(s=>s.x&&Object.values(s.x.m).some(v=>Math.abs(v*s.s)>=.4)&&now-(s.out??s.at)<9*day).map(({id,title,url,at,out,s,x,from})=>({id,title,url,at,out,s,x,from})).slice(0,60);
  // A claim that someone in a position to know disputes counts for 60%. An order that has not filled yet is cancelled if that leaves the news too weak, before any new price is seen.
  for(const s of stories){const d=search?.done?.['ev:'+s.id]?.denial;if(d)s.disputed={title:String(d.title).slice(0,160),domain:d.domain}}
- const part=s=>s.disputed?.6:1;
+ const part=s=>s.disputed?.6:1,open=new Map(stories.map(s=>[s,openHours(s.out??s.at,now)]));
  for(const o of b.orders){const s=stories.find(s=>s.id===o.id&&s.disputed);if(!s||o.cancel||!sim.waiting.some(w=>w.id===o.id&&w.k===o.k)||Math.abs((s.x?.m[o.k]||0)*s.s*part(s))>=.4)continue;o.cancel={at:now,why:'The claim behind it is disputed: '+s.disputed.title};for(const l of b.log)if(l.id===o.id&&!l.no)l.no='Cancelled before it filled. The claim behind it is disputed.';sim=simulate(b.orders,S,b.start,now)}
  const closes=(k,s)=>days(S[k]).filter(d=>d>nyDate(s.out??s.at)).length;
  for(const s of stories){
@@ -199,7 +201,9 @@ export function run({paper,prices,state,reports,pins,why=null,search=null,now=Da
   // Every story with a guess is scored later against what prices really did, traded or not.
   if(main&&!b.news.some(n=>n.id===s.id||n.k===main[0]&&n.scene===s.x.scene&&now-n.at<2*day)&&Math.abs(main[1])>=.15)b.news.push({id:s.id,title:s.title,url:safe(s.url),at:now,k:main[0],dir:Math.sign(main[1]),scene:s.x.scene});
   if(b.orders.some(o=>o.id===s.id))continue;
-  const opts=Object.entries(s.x.m).filter(([k])=>views[k]).map(([k,m])=>judge(k,clamp(m*s.s*tilt*part(s)),views[k])).map(o=>o.priced?fade(o,views[o.k],S[o.k],{seen:closes(o.k,s)>0,lasting:oil.includes(o.k)?firm:''}):o),stamp=opts.map(o=>views[o.k].date).sort().at(-1)||'';for(const o of opts)if(!o.no&&!o.style&&closes(o.k,s)>1)o.no='The news is already in several days of prices, so it is too late to follow.';
+  const opts=Object.entries(s.x.m).filter(([k])=>views[k]).map(([k,m])=>judge(k,clamp(m*s.s*tilt*part(s)*(closes(k,s)?1:1-.5*Math.min(1,open.get(s)/20))),views[k])).map(o=>o.priced?fade(o,views[o.k],S[o.k],{seen:closes(o.k,s)>0,lasting:oil.includes(o.k)?firm:''}):o),stamp=opts.map(o=>views[o.k].date).sort().at(-1)||'';for(const o of opts)if(!o.no&&!o.style&&closes(o.k,s)>1)o.no='The news is already in several days of prices, so it is too late to follow.';
+  // Old news is not an opening. After most of a trading day, whoever was going to react has reacted.
+  for(const o of opts)if(!o.no&&!o.style&&open.get(s)>=20)o.no='This news is old. Markets have been open for '+open.get(s)+' hours since, so they have likely reacted already.';
   if(!opts.length||b.log.some(l=>l.id===s.id&&l.stamp===stamp&&l.rv===reading))continue;
   opts.sort((a,b)=>!!a.no-!!b.no||Math.abs(b.total)-Math.abs(a.total));const pick=opts[0],v=views[pick.k];let no=pick.no,z={};
   if(!no&&now-Date.parse(v.date)>rules.fresh*(v.weekly?2.5:1)*day)no='Prices are too old to judge.';

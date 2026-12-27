@@ -1,9 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {deflateRawSync} from 'node:zlib';
-import {classify,gdelt,gdeltDue,readFile,stories,tidy} from './gdelt.mjs';
+import {changed,classify,firstReport,gdelt,gdeltDue,readFile,stories,tidy} from './gdelt.mjs';
+import {age,priorities,weight} from '../hosted/data.mjs';
 import {bondIndex,daily,dollar,due,expected,history,rates,refresh,yields} from './prices.mjs';
-import {companies,context,fit,judge,newsCheck,run,rules,shock,simulate,size,study} from './market.mjs';
+import {companies,context,fit,judge,newsCheck,openHours,run,rules,shock,simulate,size,study} from './market.mjs';
 import {drawdown,luck,score} from './metrics.mjs';
 import {updatePins} from './pins.mjs';
 import {fed} from '../meridian/feeds.mjs';
@@ -19,14 +20,14 @@ test('GDELT keeps transport and energy stories that two outlets wrote separately
  assert.equal(tidy('Tanker hit in Red Sea &#x2019;again&#x2019; | Example News'),'Tanker hit in Red Sea ’again’');
  const f=readFile(zip([row('1','reuters.com','https://reuters.com/a','Oil tanker struck by drone in Red Sea, crew safe'),row('1','b.org','https://b.org/a','Football scores roundup for the weekend games'),row('1','c.org','ftp://c','x'),''].join('\n')),now);assert.equal(f.total,2);assert.equal(f.rows.length,1);
  const p=(t,d,a=now)=>({t,d,u:'https://'+d+'/1',at:a,role:classify(t)}),one='Oil tanker struck by drone in Red Sea, crew safe';
- assert.equal(stories([p(one,'a.com'),p(one,'b.com'),p(one,'c.com')],[],[],now).length,0,'one wire story copied three times is one source');
- assert.equal(stories([p('Seven killed after missile hits oil tanker in Red Sea','a.com'),p('Seven killed after missile hits oil tanker in Red Sea, officials say','b.com')],[],[],now).length,0,'a trimmed copy is not a second report');
+ assert.equal(stories([p(one,'a.com'),p(one,'b.com'),p(one,'c.com')],[],[],now).map(s=>[s.early,s.outlets]).join(),'true,1','one wire story copied three times is one unconfirmed source');
+ assert.equal(stories([p('Seven killed after missile hits oil tanker in Red Sea','a.com'),p('Seven killed after missile hits oil tanker in Red Sea, officials say','b.com')],[],[],now)[0].early,true,'a trimmed copy is not a second report');
  const two=stories([p(one,'a.com'),p(one,'b.com'),p('Drone strikes oil tanker in Red Sea off Yemen','reuters.com')],[],[],now);assert.equal(two.length,1);assert.equal(two[0].outlets,2);assert.match(two[0].url,/reuters/);
  assert.equal(stories([p(one,'a.com'),p('Drone strikes oil tanker in Red Sea off Yemen','reuters.com')],[],['Red Sea: drone hits oil tanker'],now).length,0,'already covered by another feed');
  assert.equal(stories([p(one,'a.com'),p('Drone strikes oil tanker in Red Sea off Yemen','reuters.com')],two,[],now).length,1,'not listed twice');
  const got=[],s={todo:[]},file=zip(row('1','reuters.com','https://reuters.com/a',one)),dl=async u=>{got.push(u.match(/\d{14}/)[0]);if(u.includes('20261228174500')&&got.length<9)throw Error('HTTP 404');return file};
  await gdelt(s,dl,[],now);assert.deepEqual(got,['20261228170000','20261228171500','20261228173000','20261228174500']);
- assert.ok(!gdeltDue(s,now+3*60000),'nothing to ask for 3 minutes later');await gdelt(s,dl,[],now+12*60000);assert.deepEqual(got.slice(4),['20261228174500','20261228180000'],'only the late file and the next new one');
+ assert.ok(!gdeltDue(s,now+2*60000),'nothing to ask for 2 minutes later');await gdelt(s,dl,[],now+12*60000);assert.deepEqual(got.slice(4),['20261228174500','20261228180000'],'only the late file and the next new one');
  got.push('x','x','x','x');await gdelt(s,dl,[],now+24*60000);assert.ok(s.done.includes('20261228174500'));assert.equal(new Set(s.done).size,s.done.length);
 });
 test('a stricter filter also clears old pins',()=>{
@@ -94,6 +95,23 @@ test('leaders: posts are cut to one relevant quote, talk is never Major, and nob
  const v=bluesky('Vance')(JSON.stringify({feed:[{post:{uri:'at://x/app.bsky.feed.post/abc',author:{handle:'jd-vance-1.bsky.social'},record:{text:'The new trade deal with Japan will bring back factories.',createdAt:'2026-12-20T10:00:00Z'}}},{reason:{},post:{uri:'at://x/y/z',author:{handle:'a'},record:{text:'Oil tariffs on China are back.',createdAt:'2026-12-20T10:00:00Z'}}}]}));assert.equal(v.length,1);assert.equal(v[0].url,'https://bsky.app/profile/jd-vance-1.bsky.social/post/abc');
  const p=(title,role='Leader posts')=>weigh({title,role});assert.equal(p('Trump: “We may put new Tariffs on Canada very soon!”').level,'Significant');assert.equal(p('Trump: “I am hereby imposing a 25% TARIFF on Canada, effective January 15.”').level,'Major');assert.ok(!decided('Trump to sign chip export controls into law soon'));
  assert.equal(voice("Trump warned Cuba action 'illegal' as FAA reroutes flights"),null);assert.equal(voice('Elon Musk\'s wedding tariffs film'),null);assert.equal(voice('Musk says new tariffs will hurt battery plants').name,'Musk');assert.equal(classify('Trump says no immediate plan to strike Iran, and oil drops'),'Leader statements');assert.equal(owner({title:'Trump says no plan to strike Iran',role:'Leader statements'},'leaders'),'leaders');
+});
+test('early reports show at once, confirm later, move on with the news and carry their true age',()=>{
+ const H=36e5,t=now,p=(title,d,h)=>({t:title,d,u:'https://'+d+'/1',at:t-h*H,role:classify(title)}),one=p('Tanker catches fire after projectile strike off Saudi Arabia: UK maritime agency','aa.com.tr',.5);
+ const e=stories([one],[],[],t);assert.equal(e[0].early,true);assert.equal(stories([one],e,[],t+7*H).length,0,'dropped when nobody confirms it');
+ const ok=stories([one,p('Oil tanker struck by projectile near Saudi Arabia, crew safe','reuters.com',.2)],e,[],t);assert.equal(ok.length,1);assert.equal(ok[0].early,undefined);assert.equal(ok[0].outlets,2);
+ const role=classify('Iran says two oil tankers catch fire after hitting sea mines near Hormuz'),old=[{title:'Iran says two oil tankers catch fire after hitting sea mines near Hormuz',url:'https://a.com/1',at:t-9*H,role,outlets:2,sites:['a.com'],count:2}],rows=[p(old[0].title,'a.com',9),p('Two more oil tankers catch fire after hitting sea mines east of Hormuz: Iran Navy','b.com',.5)];
+ const up=stories(rows,old,[],t);assert.equal(up.length,1);assert.match(up[0].title,/^Two more/);assert.equal(up[0].since,t-9*H);assert.equal(up[0].at,t-.5*H);
+ assert.ok(!changed('Russia strikes Ukraine as Christmas ceasefire ends','Russian forces bombard Kyiv in mutual attacks'));assert.ok(changed('Beirut airport resumes flights after protest','Protesters block Beirut airport'));
+ const x={title:'Russia strikes Ukraine as ceasefire ends',at:t};assert.equal(firstReport(x,[{title:'Russia strikes Ukraine hours after Christmas ceasefire ends',at:t-10*H},{title:'Russia strikes Ukraine before ceasefire ends talks',at:t-60*H},{title:'Copper mine strike ends in Chile',at:t-12*H}]),t-10*H);
+ const v=(id,score,h,o={})=>({id,title:id,posted:Date.now()-h*H,impact:{score,level:'Major',why:''},...o});assert.ok(weight(v('a',95,24))<weight(v('b',60,1)));assert.equal(age(v('n',20,30,{ends:Date.now()+H})),0,'a notice in force is not old news');
+ assert.deepEqual(priorities([v('old',95,24),v('new',60,1)]).map(x=>x.id),['new','old']);
+});
+test('old news is not traded, and weekends do not count as time for markets to react',()=>{
+ const fri=Date.parse('2027-01-08T22:00Z');assert.ok(openHours(fri,Date.parse('2027-01-11T06:00Z'))<=9);assert.ok(openHours(Date.parse('2027-01-05T10:00Z'),Date.parse('2027-01-06T12:00Z'))>=24);
+ const S=world(),end=ds.at(-1),t=Date.parse(end+'T20:00Z');for(const k of ['WTI','BRENT','DIESEL','JET','HEATING'])for(const [i,d] of ds.slice(-12).entries())S[k][d]*=1+.004*i;
+ const go=h=>run({paper:null,prices:{series:S},state:{sources:{}},reports:[],pins:[{id:'p',title:'Houthi missile attack hits oil tanker in Red Sea',url:'https://x.org/p',pinnedAt:t,releasedAt:t-h*36e5,strength:5,links:[],source:{title:'Houthi missile attack hits oil tanker in Red Sea'}}],now:t}).paper;
+ assert.equal(go(0).orders.length,1);const h=[...Array(200).keys()].find(h=>openHours(t-h*36e5,t)>=22),o=go(h);assert.ok(o.orders.every(x=>x.style==='fade'),'never followed, at most faded');
 });
 test('news alone never places a trade',()=>{
  const v={related:0,trend:0,supply:null,z3:0};assert.match(judge('BRENT',.9,v).no,/Only 0 of 2/);assert.equal(judge('BRENT',.8,{...v,related:.4,trend:.3}).no,'');assert.match(judge('BRENT',.8,{...v,related:.4,trend:.3,z3:2}).no,/already moved/);assert.match(judge('BRENT',.8,{...v,related:.4,trend:-.8}).no,/other way/);assert.match(judge('BRENT',.2,{...v,related:1,trend:1}).no,/too weak/);

@@ -31,7 +31,7 @@ export function relation(a,b){
 export function strength(r,links=0){const base=rawStrength(r,links),w=r.impact||weigh(r);return base?base+(w.level==='Major'?2:w.level==='Minor'?-2:0):0}
 function rawStrength(r,links=0){
  if(alerts.has(r.role))return r.priority>=2?3+Math.min(2,links):0;
- if(!news.has(r.role))return 0;
+ if(!news.has(r.role)||/^Early report/.test(r.remarks||''))return 0;
  const t=traits(r),core=t.subjects.length&&t.kinds.length;if(!core&&!(r.priority>=1&&links>=2&&t.names.length))return 0;
  return (core?2:1)+(matters(r.title,[r.article?.quote,r.article?.reply])?2:0)+(r.article?.basis==='full'?1:0)+(r.priority>=1?1:0)+Math.min(2,links);
 }

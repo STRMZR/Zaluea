@@ -22,7 +22,7 @@ export function weighVoice(r){
  const war=/\b(?:war|invasion|attack\w*|bomb\w*|missiles?|strikes?|troops|ceasefire|truce|surrender\w*|nuclear|blockade)\b/i.test(t),cash=/\b(?:the Fed|federal reserve|interest rates?|rate cuts?|the dollar|inflation)\b/i.test(t),trade=/\b(?:tariffs?|sanctions?|export controls?|trade|embargo)\b/i.test(t),oil=/\b(?:oil|OPEC|hormuz|tankers?|pipelines?|gas prices|gasoline)\b/i.test(t),about=war?'security':cash?'interest rates and money':oil?'energy supply':trade?'trade rules':'';
  const score=[8,14,24,32][p.reach]+(war?20:cash||trade||oil?17:6)*(step?1.7:.8)+(oil&&war?6:0)+(post?8:n>=8?8:n>=4?5:2);
  // Talk alone is never Major. Only a step is.
- return {score:step?score:Math.min(66,score),why:(step?p.name+' announces a step':'A statement by '+p.name+', not a decision')+'.'+(about?' It touches '+about+'.':'')+(post?' Read from the post itself.':n?' Reported by '+n+' outlets.':'')};
+ return {score:step&&!/^Early report/.test(r.remarks||'')?score:Math.min(66,score),why:(step?p.name+' announces a step':'A statement by '+p.name+', not a decision')+'.'+(about?' It touches '+about+'.':'')+(post?' Read from the post itself.':n?' Reported by '+n+' outlets.':'')};
 }
 const ent=s=>String(s||'').replace(/<!\[CDATA\[|\]\]>/g,'').replace(/<\/p>|<br\s*\/?>/gi,' ').replace(/<[^>]*>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/<\/p>|<br\s*\/?>/gi,' ').replace(/<[^>]*>/g,'').replace(/&#0?39;|&rsquo;|&apos;/g,'’').replace(/&quot;|&ldquo;|&rdquo;/g,'"').replace(/&nbsp;|&#160;/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
 const cut=(s,n)=>s.length<=n?s:s.slice(0,n).replace(/\s+\S*$/,'')+' …',link=/https?:\/\/\S+/g;
