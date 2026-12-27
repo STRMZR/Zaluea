@@ -1,10 +1,10 @@
 // Meridian phone app. Reads what the public watcher publishes. AGPL-3.0-only.
-import {ledger,priorities,snapshot,safeURL,weight} from './data.mjs?v=13';
-import {paper} from './paper.mjs?v=13';
-import {handoff,reply} from './chat.mjs?v=13';
-import {lookup} from './web.mjs?v=13';
-import {ink} from './ink.mjs?v=13';
-import {chart,xy} from './map.mjs?v=13';
+import {ledger,priorities,snapshot,safeURL,weight} from './data.mjs?v=14';
+import {paper} from './paper.mjs?v=14';
+import {handoff,reply} from './chat.mjs?v=14';
+import {lookup} from './web.mjs?v=14';
+import {ink} from './ink.mjs?v=14';
+import {chart,xy} from './map.mjs?v=14';
 const $=q=>document.querySelector(q),still=matchMedia('(prefers-reduced-motion:reduce)').matches,FRESH=72*36e5,day=864e5,IDLE=18e4;
 // Top row: what moves and what is made. Bottom row: what governments, banks, factories and nature do.
 const topics=[['air','Airspace'],['ships','Shipping'],['oil','Energy'],['metals','Metals'],['food','Food'],['security','Security'],['policy','Government'],['economy','Economy'],['industry','Industry'],['leaders','Leaders'],['storms','Disasters']].map(([id,name])=>({id,name}));
@@ -130,7 +130,7 @@ function wires(){const box=$('#tree').getBoundingClientRect(),b=$('#boss').getBo
   // A second row runs its line up through the gap between the managers above it.
   s('path',{d:(second?`M${x} ${y}Q${x} ${y-14} ${(x+g)/2} ${y-14}Q${g} ${y-14} ${g} ${y-28}V${top}`:`M${x} ${y}`)+`C${g} ${top-(top-by)*.55} ${bx} ${by+(top-by)*.45} ${bx} ${by}`,'data-w':id},v)}}
 function agents(){if(!onAgents())return;const list=shown(),wait=releases.filter(r=>!done.has(r.id)&&current(r));$('#got').textContent=(landed??list.length-sendQ.length)+' reports received';$('#says').replaceChildren(...ink(brief?.text||'Waiting for the managers.'));
- const c=$('#crew');c.style.setProperty('--n',innerWidth>800?crew().length:Math.min(5,crew().length));c.replaceChildren(...crew().map(t=>{const n=list.filter(r=>belongs(r,t.id)).length,w=wait.filter(r=>belongs(r,t.id)).length,b=el('button',{onclick:()=>{pick=pick===t.id?'':t.id;agents();$('#log').scrollTop=0}},el('i',{textContent:n}),t.name,el('small',{textContent:w?w+' waiting':n?'Sent':'Idle'}));b.dataset.id=t.id;b.setAttribute('aria-pressed',pick===t.id);return b}));
+ const c=$('#crew');c.style.setProperty('--n',innerWidth>800?crew().length:Math.min(4,crew().length));c.replaceChildren(...crew().map(t=>{const n=list.filter(r=>belongs(r,t.id)).length,w=wait.filter(r=>belongs(r,t.id)).length,b=el('button',{onclick:()=>{pick=pick===t.id?'':t.id;agents();$('#log').scrollTop=0}},el('i',{textContent:n}),t.name,el('small',{textContent:w?w+' waiting':n?'Sent':'Idle'}));b.dataset.id=t.id;b.setAttribute('aria-pressed',pick===t.id);return b}));
  $('#logname').textContent=pick?who(pick):'Conversation';$('#all').hidden=!pick;$('#replay').disabled=!list.length||sending;
  const msg=(cls,name,to,at,title,body,click)=>el(click?'button':'div',{className:'m '+cls,onclick:click||null},el('header',{},el('b',{textContent:name}),el('span',{textContent:to}),el('time',{textContent:ago(at)})),title&&el('span',{className:'t',textContent:title}),el('p',{rich:body})),items=[];
  for(const m of talk.filter(m=>!pick||m.from===pick||m.to===pick).slice(-14)){if(m.a)items.push([(m.done||m.at)+.5,msg('said'+(m.to==='lead'?' lead':''),who(m.to),'answering '+who(m.from).toLowerCase().replace(/^./,x=>x.toUpperCase()),m.done||m.at,'',m.a)]);items.push([m.at,msg('said'+(m.from==='lead'?' lead':''),who(m.from),'asking '+who(m.to),m.at,'',m.q)])}
