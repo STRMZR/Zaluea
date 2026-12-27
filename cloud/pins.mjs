@@ -56,6 +56,8 @@ export function updatePins(old,reports,items,now=Date.now(),max=5){
   p.links.push({...small(r,now),why:m.why,...(m.pattern?{pattern:true}:{}),...(m.same?{same:true}:{})});if(!m.pattern)p.freshAt=Math.max(p.freshAt,r.releasedAt);return true;
  };
  for(const p of pins)p.links=p.links.filter(onTopic);
+ // A corrected first report time reaches pins and their links too, only ever earlier.
+ {const at=new Map(items.map(x=>[x.id,x.releasedAt]));for(const p of pins)for(const x of [p,...p.links])if(at.get(x.id)<x.releasedAt)x.releasedAt=at.get(x.id)}
  for(const p of pins){const r=have.get(p.id);if(r?.article&&r.article.basis!=='none')p.source={title:r.title,article:{quote:r.article.quote,reply:r.article.reply}}}
  const count=r=>pool.filter(x=>x.id!==r.id&&relation(r,x)&&!relation(r,x).pattern).length;
  const fresh=pool.filter(r=>now-r.releasedAt<day&&!pins.some(p=>p.id===r.id||relation(p.source,r)?.same)).map(r=>({r,s:strength(r,count(r))})).filter(x=>x.s>=3).sort((a,b)=>b.s-a.s||b.r.releasedAt-a.r.releasedAt);

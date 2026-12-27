@@ -4,6 +4,7 @@ import {inflateRawSync} from 'node:zlib';
 import {macroRole,outletsNeeded,weigh} from './macro.mjs';
 import {backlog,keep as worthKeeping} from './news.mjs';
 import {voice} from './voices.mjs';
+import {named} from './world.mjs';
 const min=60000,base='https://data.gdeltproject.org/gdeltv2/';
 export const stampTime=s=>Date.UTC(+s.slice(0,4),s.slice(4,6)-1,+s.slice(6,8),+s.slice(8,10),+s.slice(10,12)),timeStamp=t=>new Date(t).toISOString().replace(/\D/g,'').slice(0,14);
 const kinds=[
@@ -18,7 +19,10 @@ const ent={amp:'&',quot:'"',apos:"'",lt:'<',gt:'>',nbsp:' '},decode=s=>s.replace
 export const tidy=s=>decode(decode(s)).replace(/\s*[-–—|]\s*(?:Xinhua|Reuters|AP|AFP|Bloomberg)\s*$/i,'').replace(/\s+/g,' ').replace(/\s+[|–—•·-]\s+[^|–—•·]{2,45}$/,'').replace(/\s+[|•·]\s+.*$/,'').trim();
 const stop=new Set('the and for are with from that this has have was were will its into after over amid says said new more than near off about against their they his her out who why how what when where could may but not all one two three first off'.split(' '));
 const stem=w=>w.length>5?w.replace(/(?:ing|ed|es|s)$/,''):w.replace(/s$/,''),words=t=>new Set((t.toLowerCase().normalize('NFKD').match(/[a-z0-9]{3,}/g)||[]).filter(w=>!stop.has(w)).map(stem));
-export function alike(a,b){const x=words(a),y=words(b);let n=0;for(const w of x)if(y.has(w))n++;return n>=3&&n/Math.min(x.size,y.size)>=.5}
+// Two headlines that name different places are different events, however alike the wording: a tanker hit off Saudi Arabia is not a tanker hit near Hormuz.
+const next_=[['Strait of Hormuz','Iran','Oman','UAE'],['Red Sea','Houthis','Yemen','Saudi Arabia'],['Hezbollah','Lebanon','Israel'],['Hamas','Gaza','Israel'],['Black Sea','Ukraine','Russia'],['Baltic Sea','Finland','Poland','Russia']];
+export function apart(a,b){const x=named(a).map(n=>n.name),y=named(b).map(n=>n.name);return x.length>0&&y.length>0&&!x.some(p=>y.includes(p)||next_.some(g=>g.includes(p)&&y.some(q=>g.includes(q))))}
+export function alike(a,b){if(apart(a,b))return false;const x=words(a),y=words(b);let n=0;for(const w of x)if(y.has(w))n++;return n>=3&&n/Math.min(x.size,y.size)>=.5}
 // Near-identical headlines are treated as one original, so only clearly different wording counts as a second report.
 const same=(a,b)=>{const x=words(a),y=words(b);let n=0;for(const w of x)if(y.has(w))n++;return n/(x.size+y.size-n||1)>=.65};
 const plainTitle=t=>[...words(t)].sort().join(' ');
@@ -44,16 +48,18 @@ const official=/\b(?:ukmto|imo|maritime (?:agency|authority|security)|coast guar
 // A big story is shown at once as an early report. Waiting for a second outlet used to cost hours.
 export function stories(pool,old=[],covered=[],now=Date.now(),perDay=44,perRun=6,perRole=6){
  const hour=60*min,out=old.filter(s=>now-s.at<3*864e5&&classify(s.title)===s.role&&!(s.early&&now-s.at>6*hour)).map(s=>({...s})),groups=[];
- for(const r of [...pool].sort((a,b)=>a.at-b.at)){const g=groups.find(g=>g.role===r.role&&g.rows.some(x=>alike(x.t,r.t)));g?g.rows.push(r):groups.push({role:r.role,rows:[r]})}
+ for(const r of [...pool].sort((a,b)=>a.at-b.at)){const g=groups.find(g=>g.role===r.role&&g.rows.some(x=>alike(x.t,r.t))&&!g.rows.some(x=>apart(x.t,r.t)));g?g.rows.push(r):groups.push({role:r.role,rows:[r]})}
  const read=rows=>{const byWording=new Map();for(const r of rows)if(!byWording.has(plainTitle(r.t)))byWording.set(plainTitle(r.t),r);const own=[];for(const r of byWording.values())if(!own.some(o=>o.d===r.d||same(o.t,r.t)))own.push(r);const sites=[...new Set(rows.map(r=>r.d))];return {own:own.length,sites:sites.sort((a,b)=>known.includes(b)-known.includes(a)).slice(0,5),count:sites.length,best:[...rows].sort((a,b)=>(known.includes(b.d)-known.includes(a.d))||a.at-b.at)[0]}};
+ // The listed story that most of these headlines match, if any.
+ const closest=(list,rows)=>{let best=-1,most=0;list.forEach((s,i)=>{const n=rows.some(r=>apart(s.title,r.t))?0:rows.filter(r=>alike(s.title,r.t)).length;if(n>most){most=n;best=i}});return best};
  const fresh=[],early=[];
  for(const g of groups){
-  const need=outletsNeeded[g.role]||2,i=out.findIndex(s=>g.rows.some(r=>alike(s.title,r.t)));
+  const need=outletsNeeded[g.role]||2,i=closest(out,g.rows);
   if(i>=0){
    const s=out[i],all=read(g.rows);if(s.early&&all.own>=need){delete s.early;Object.assign(s,{outlets:all.own,sites:all.sites,count:all.count})}
    // The newest headline takes over when the story has moved on. Its first report stays on record as "since".
    const next=g.rows.filter(r=>r.at>=s.at+2*hour&&now-r.at<4*hour&&alike(r.t,s.title)&&changed(r.t,s.title)),n=read(next);
-   if(next.length&&(n.own>=2||official.test(n.best.t)||known.includes(n.best.d)))out[i]={title:n.best.t,url:n.best.u,at:next[0].at,role:g.role,outlets:n.own,sites:n.sites,count:n.count,since:s.since||s.at,dated:true,...(n.own<2?{early:true}:{})};
+   if(next.length&&(n.own>=2||official.test(n.best.t)||known.includes(n.best.d)))out[i]={title:n.best.t,url:n.best.u,at:next[0].at,role:g.role,outlets:n.own,sites:n.sites,count:n.count,since:s.since||s.at,dated:2,...(n.own<2?{early:true}:{})};
    continue;
   }
   if(covered.some(t=>g.rows.some(r=>alike(t,r.t))))continue;
@@ -67,8 +73,9 @@ export function stories(pool,old=[],covered=[],now=Date.now(),perDay=44,perRun=6
  const fits=s=>(used[s.role]=(used[s.role]||0)+1)<=perRole,sure=fresh.sort((a,b)=>b.outlets-a.outlets||b.count-a.count).filter(fits).slice(0,Math.max(0,room)),first=early.filter(fits).slice(0,Math.max(0,Math.min(3,room-sure.length,8-out.filter(s=>s.early).length)));
  return [...out,...sure,...first].sort((a,b)=>b.at-a.at);
 }
+const force=/\b(?:strikes?|struck|attack\w*|bomb\w*|missiles?|drones?|shell\w*|mines?|explo\w+|fire|hit(?:s|ting)?|seiz\w+)\b/i;
 // When the world first wrote about it, from the app's own headline index. A story is as old as its first report, not as its second.
-export function firstReport(x,rows){let at=x.at;const w=words(x.title),close=t=>{const y=words(t);let n=0;for(const v of w)if(y.has(v))n++;return n>=4&&n/Math.min(w.size,y.size)>=.55},near=rows.filter(r=>r.at<x.at&&close(r.title)&&!changed(x.title,r.title)).sort((a,b)=>b.at-a.at);for(const r of near){if(at-r.at>16*60*min)break;at=r.at}return at}
+export function firstReport(x,rows){let at=x.at;const w=words(x.title),close=t=>{const y=words(t);let n=0;for(const v of w)if(y.has(v))n++;return n>=4&&n/Math.min(w.size,y.size)>=.55&&!apart(x.title,t)&&(!force.test(x.title)||force.test(t))},near=rows.filter(r=>r.at<x.at&&close(r.title)&&!changed(x.title,r.title)).sort((a,b)=>b.at-a.at);for(const r of near){if(at-r.at>16*60*min)break;at=r.at}return at}
 // Files are named by the clock, every 15 minutes. A new one can be missing for up to an hour, so the latest ones are tried on every run and older ones every 12 minutes for 2 hours, then skipped.
 export function gdeltFiles(s,now=Date.now()){
  const newest=Math.floor((now-5*min)/(15*min))*15*min,done=new Set(s?.done||[]),tried=s?.tried||{},out=[];

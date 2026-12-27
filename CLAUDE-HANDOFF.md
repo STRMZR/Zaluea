@@ -43,7 +43,7 @@ Live: https://strmzr.github.io/Zaluea/ · main is authoritative. hosted-phone-ap
 - age(), weight(): full weight for 2 hours, then 1.8 points an hour, at most 55. From 6 hours a report says its age, from 12 it says "Old news" and leaves the map tour while newer ones exist. Notices still in force are not old.
 - Trading: openHours() since the first report. News counts less with each open hour and is never followed after 20.
 - Page: wake() abandons requests frozen by the phone. "Watcher stopped at" shows only after a finished check returned old data. newer() reloads the page when a new version is out.
-- Lines on the map can be tapped (lineAt, openLine). They show the reason on file and both reports, with the limit of what a link proves. "Similar topic elsewhere" matches are not drawn as lines.
+- Lines on the map can be tapped (lineAt, openLine). They show the reason on file and both reports, with the limit of what a link proves. Headlines naming different places never merge (`apart`), stored reports and pins take a corrected time only if it is earlier. "Similar topic elsewhere" matches are not drawn as lines.
 
 ## Leaders and their posts (2026-12-27)
 

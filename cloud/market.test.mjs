@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {deflateRawSync} from 'node:zlib';
 import {changed,classify,firstReport,gdelt,gdeltDue,readFile,stories,tidy} from './gdelt.mjs';
+import {present} from './plain.mjs';
 import {age,priorities,weight} from '../hosted/data.mjs';
 import {bondIndex,daily,dollar,due,expected,history,rates,refresh,yields} from './prices.mjs';
 import {companies,context,fit,judge,newsCheck,openHours,run,rules,shock,simulate,size,study} from './market.mjs';
@@ -104,6 +105,10 @@ test('early reports show at once, confirm later, move on with the news and carry
  const up=stories(rows,old,[],t);assert.equal(up.length,1);assert.match(up[0].title,/^Two more/);assert.equal(up[0].since,t-9*H);assert.equal(up[0].at,t-.5*H);
  assert.ok(!changed('Russia strikes Ukraine as Christmas ceasefire ends','Russian forces bombard Kyiv in mutual attacks'));assert.ok(changed('Beirut airport resumes flights after protest','Protesters block Beirut airport'));
  const x={title:'Russia strikes Ukraine as ceasefire ends',at:t};assert.equal(firstReport(x,[{title:'Russia strikes Ukraine hours after Christmas ceasefire ends',at:t-10*H},{title:'Russia strikes Ukraine before ceasefire ends talks',at:t-60*H},{title:'Copper mine strike ends in Chile',at:t-12*H}]),t-10*H);
+ assert.equal(firstReport(x,[{title:'Ukraine: 48-hour Christmas ceasefire with Russia ends',at:t-12*H}]),t,'the end of a ceasefire is not the first report of the strike');
+ // A tanker hit off Saudi Arabia must not swallow a tanker hit near Hormuz.
+ const saudi={title:'Tanker catches fire after projectile strike off Saudi Arabia: UK maritime agency',url:'https://c.com/1',at:t-3*H,role,outlets:2,sites:['c.com'],count:2,dated:2},mix=stories([p(saudi.title,'c.com',3),...rows],[saudi,...old],[],t);assert.deepEqual(mix.map(s=>s.title.slice(0,8)),['Two more','Tanker c']);
+ const late=present([{id:'a',track:'security',role:'Security coverage',title:x.title,remarks:'',releasedAt:t,url:'https://a.com'}],[{id:'a',releasedAt:t-10*H,remarks:''}]);assert.equal(late[0].releasedAt,t-10*H,'a stored report takes the corrected time');
  const v=(id,score,h,o={})=>({id,title:id,posted:Date.now()-h*H,impact:{score,level:'Major',why:''},...o});assert.ok(weight(v('a',95,24))<weight(v('b',60,1)));assert.equal(age(v('n',20,30,{ends:Date.now()+H})),0,'a notice in force is not old news');
  assert.deepEqual(priorities([v('old',95,24),v('new',60,1)]).map(x=>x.id),['new','old']);
 });

@@ -85,7 +85,7 @@ async function main(dir){
  const titles=['world','shipping','shanghai','antara','brasil','astana'].flatMap(k=>state.sources[k]?.value||[]).map(x=>x.title);
  const heard=[];if(gdeltDue(state.sources.gdelt,now))await task('gdelt',min,s=>gdelt(s,download,titles,now,r=>heard.push(...r)));
  if(heard.length){saveNews(dir,heard,now);console.log('News index: '+heard.length+' headlines read, '+(state.sources.gdelt.todo?.length||0)+' older files to go')}
- {const undated=(state.sources.gdelt?.value||[]).filter(x=>!x.dated);if(undated.length){const rows=loadNews(dir,now-4*864e5,now);for(const x of undated){x.at=firstReport(x,rows);x.dated=true}}}
+ {const undated=(state.sources.gdelt?.value||[]).filter(x=>x.dated!==2);if(undated.length){const rows=loadNews(dir,now-4*864e5,now);for(const x of undated){if(x.dated&&!x.since)x.at=rows.find(r=>r.url===x.url)?.at??x.at;if(!x.since)x.at=firstReport(x,rows);x.dated=2}}}
  const prices=load('prices.json',{}),book=load('paper.json',null);if(book?.start)prices.keep=new Date(book.start-400*864e5).toISOString().slice(0,10);
  const priced=await refresh(prices,get,now);store('prices.json',prices);if(priced.length)console.log('Prices: '+priced.join(', '));
  const view=compile(state,Date.now()),fresh=newReleases(state,view.facts).map(f=>({...f,...locate(f,state.sources.hazards?.value)}));
