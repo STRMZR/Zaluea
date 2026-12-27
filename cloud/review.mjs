@@ -63,10 +63,6 @@ async function main(dir){
  const started=Date.now(),deadline=started+210000;
  const spend=()=>{if(usage.calls>=limit||Date.now()>deadline)throw Error('Ranking budget reached');usage.calls++};
  let model;
- if(process.env.MERIDIAN_GGUF&&(queue.some(q=>q.priority>=2)||wanted(reports,current.items).length)&&usage.calls<limit){
-  try{model=await (await import('./cpu/model.mjs')).start(process.env.MERIDIAN_GGUF)}
-  catch{console.warn('CPU inference unavailable. Using source text.')}
- }
  queue.sort((a,b)=>b.priority-a.priority||b.releasedAt-a.releasedAt);
  const batch=[];
  try{

@@ -17,12 +17,15 @@ export const managerPrompt=t=>'You are the '+t+' manager in a news monitoring te
 Do not judge how serious, routine or widely reported it is. The app shows that separately.
 Example of the style, about an invented event: {"review":"A cargo train left the track outside Marlow on Tuesday, according to the rail operator. Two outlets put the number of derailed wagons at six, while a third says nine. The line links the port with the capital.","unknown":"Nobody has said when the line will reopen."}`;
 export const leadPrompt='You are the lead agent of a news monitoring team. Your managers have sent you their reviews. '+rules+`
-"brief": three to five sentences for the user. Start with what matters most right now and what is known about it. Then say which of the other reports fit with it and on what evidence. When reports only look alike, say that nothing links them yet. Newer reports come before older ones.
-"watch": one sentence on the specific fact to look for next.`;
+"brief": three to five sentences for the user. The reports are listed with the most important first, so start with report 1 and what is known about it. Then say which of the other reports fit with it and on what evidence. When reports only look alike, say that nothing links them yet. Use no more than one sentence for each other report.
+"watch": one sentence naming a concrete, checkable fact about report 1 or 2 that would change the picture, such as a cause, a count or a reopening. Never guess at links between reports.`;
 // Judgements a small model likes to add on its own. They are only allowed when the source uses them.
 const puff=/\b(?:routine|significan\w+|escalat\w+|confrontation|signal\w*|tensions?|unprecedented|crucial|critical\w*|highlights?|underscores?|widely reported|direct military|threatens?|supply chains?|raises? concerns?|potential\w*|could|may|might|likely)\b/gi;
 const one=s=>String(s||'').replace(/\s*[—–]\s*/g,', ').replace(/\s+/g,' ').trim(),ago=h=>h<1?'under an hour ago':Math.round(h)+(Math.round(h)===1?' hour ago':' hours ago');
-export const stamp=r=>createHash('sha256').update(['9b-1',r.title,r.remarks,r.ends,r.article?.basis].join('|')).digest('hex').slice(0,12);
+// Sentences that only say what is missing add nothing next to the "unknown" line.
+const empty=/^(?:No (?:other|further|additional) |The full article|The material |(?:Other|The) (?:outlets?|sources?) (?:do(?:es)? not|reports? the (?:same )?event)|There (?:is|are) no )/;
+export const trim=t=>{const p=t.split(/(?<=[.!?]) (?=[A-Z“"])/),k=p.filter((s,i)=>!i||!empty.test(s));return k.join(' ')};
+export const stamp=r=>createHash('sha256').update(['9b-2',r.title,r.remarks,r.ends,r.article?.basis].join('|')).digest('hex').slice(0,12);
 // What one manager gets to see.
 export function others(r,rows,max=10){const out=[];for(const x of rows)if(x.title!==r.title&&alike(x.title,r.title)&&!out.some(y=>y.domain===x.domain||y.title.toLowerCase()===x.title.toLowerCase())){out.push(x);if(out.length>=max)break}return out}
 export function material(r,article=[],same=[]){
@@ -53,7 +56,7 @@ export async function write({view,notes,ai,now=()=>Date.now(),deadline=Infinity,
   if(now()>deadline)break;const t=now();
   try{
    const article=r.impact?.level==='Minor'?[]:await read(r),out=await checked(ai,managerPrompt(names.get(r.track)||r.track),material(r,article,/coverage$|news$|press$/i.test(r.role||'')?others(r,rows):[]),['review','unknown']);
-   byId[r.id]={v:stamp(r),at:now(),...(out.rejected?{rejected:out.rejected}:{text:out.review,unknown:out.unknown,read:article.length?'article':'text'})};out.rejected?rejected++:done++;
+   byId[r.id]={v:stamp(r),at:now(),...(out.rejected?{rejected:out.rejected}:{text:trim(out.review),unknown:out.unknown,read:article.length?'article':'text'})};out.rejected?rejected++:done++;
    log((out.rejected?'REJECTED '+out.rejected.join(', '):'OK')+' '+Math.round((now()-t)/1000)+'s '+(article.length?'[article] ':'')+r.title.slice(0,90)+(out.review?'\n   > '+out.review+'\n   ? '+out.unknown:''));
   }catch(e){log('FAILED '+r.title.slice(0,80)+': '+e.message);if(/abort/i.test(e.name+e.message))continue;throw e}
  }

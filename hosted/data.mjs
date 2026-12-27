@@ -85,3 +85,11 @@ export function lead(reports,pins=[],why={open:[]}){
  const text=[main.length?(stalest?'Nothing big is new. Still the most important: ':'Most important now: ')+main.map(told).join('. ')+'.':'',!main.length&&pins.length?'Pinned: '+pins.slice(0,2).map(p=>p.title).join('. ')+(pins.length>2?'. And '+(pins.length-2)+' more':'')+'.':'',held.length?(held.length===1?'One airport has':held.length+' airports have')+' average delays of an hour or more: '+held.slice(0,4).map(r=>(r.place||r.title)+' ('+r.delay+' minutes)').join(', ')+(held.length>4?' and '+(held.length-4)+' more':'')+'.':'',rest.length?rest.map(r=>r.headline).join('. ')+'.':'',routes.length?routes.length+(routes.length===1?' high-priority required flight route is':' high-priority required flight routes are')+' in force.'+(special?' '+(special===routes.length?'All':special)+' cite special operations, with no further explanation.':''):''].filter(Boolean).join(' ');
  return {text,held,rest,routes:routes.length,special,at:Math.max(...top.map(r=>r.at),...pins.map(p=>p.pin.at))};
 }
+
+// The reviews that the writing model saved, checked before they are shown. A report without one is shown as unreviewed.
+export function reviews(f,now=Date.now()){
+ const T=x=>typeof x==='string'?x.slice(0,1200):'',byId=new Map(),src=f?.byId&&typeof f.byId==='object'?f.byId:{};
+ for(const [id,n] of Object.entries(src))if(T(n?.text)&&Number.isFinite(n.at)&&n.at<=now+6e4)byId.set(id,{text:T(n.text),unknown:T(n.unknown),at:n.at,read:n.read==='article'});
+ const l=f?.lead,lead=T(l?.text)&&Number.isFinite(l.at)&&now-l.at<3*36e5?{text:T(l.text),watch:T(l.watch),at:l.at}:null;
+ return {byId,lead,model:T(f?.model),at:Number.isFinite(f?.at)?f.at:0};
+}

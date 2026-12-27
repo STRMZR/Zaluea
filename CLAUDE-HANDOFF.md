@@ -21,7 +21,7 @@ Live: https://strmzr.github.io/Zaluea/ · main is authoritative. hosted-phone-ap
 - Markets: 27. ECB rates give 14 currencies (history fetched once), Bank of Canada gives weekly metals, farm and wood indexes. No free daily price for single metals or crops was found that allows automated reading without a signup, so those trade as indexes.
 - Everything in hosted/ runs independently of Claude. gh-pages publishes hosted/ at branch root. Refresh that branch after UI changes. App reads data/current.json and reports.json via raw GitHub with a Contents API fallback. Track matches existing reports on-device.
 - .github/workflows/meridian.yml → cloud/collect.mjs → cloud/review.mjs → data branch. No provider secrets. Free standard public Linux runner. The workflow replaces data every run. Never commit watcher output to main.
-- cloud/free.mjs + cloud/cpu/model.mjs use Qwen2.5 0.5B Instruct Q4_K_M via llama.cpp to select source excerpts for priority manager and lead reports. Routine reports and model failures use source text. The current questions are end-time templates. This is not open-ended agent reasoning. Paid provider code is dormant. Keep it off.
+- cloud/free.mjs only cuts source text into a plain report. It uses no model.
 - cloud/plain.mjs (no model, no cost) turns coded notices into plain sentences from parsed fields and unbroken source quotes, sets importance (hour-plus average delay, ground stop or priority 2+), and adds questions, answers and same-airport links that a source field supports. hosted/data.mjs lead() writes the combined brief from those reports. Two FAA lists count as one source.
 - FAA details read the free text of informational notices (the live page has no MESSAGE label inside <PRE>, just the lines after EVENT TIME and CONSTRAINED FACILITIES) and the program, event or effective period. Each notice's detail page is fetched once (`read:3`); raise that number after changing the parser.
 - Verified push run 51996217379 checked 15/15 feeds and published 86 reports, 9 Qwen-ranked and 77 rules. Local 84-item benchmark took 32 seconds after installation. Model-free fallback processed all 84. All 33 Node tests pass.
@@ -92,3 +92,11 @@ Live: https://strmzr.github.io/Zaluea/ · main is authoritative. hosted-phone-ap
 4. Expand free no-signup global aviation, tanker and oil coverage. Live regional samples and delayed transit counts have different meanings. Keep usage low and prove freshness.
 
 Node 24: run node --test meridian/test.mjs cloud/test.mjs cloud/market.test.mjs before every push. Check Actions and verify the data branch. Read only relevant files. No need to restore the upstream desktop dashboard.
+
+## Real AI agents (2026-12-27)
+
+- Until this date no agent wrote anything: a 0.5B model picked quotes for a few reports and the rest, the chat and the lead were rules. Say so if asked.
+- `.github/workflows/writer.yml` follows each watcher run. `cloud/write.mjs` has Qwen3.5 9B (Apache 2.0, pinned hash, CPU, about 30 seconds a release) write one review per release as that manager, biggest first, then the lead's briefing. Output is `notes.json` on the `notes` branch, so it never delays the news.
+- Input is the headline, source wording, up to 10 other outlets' headlines on the same event, and the full article where robots.txt allows it (memory only). `checked()` refuses names, numbers, causes and judgements that are not in the input, retries twice, then drops the review.
+- The app labels every text: "AI review" or "not reviewed yet". Rules, not AI: importance scores, the search for causes, pins, links, paper trading and the Chat page's quick lookup. Chat's real AI is the Ask Claude button.
+- To change model or prompts, change the version word in `stamp()` so old reviews are redone.
