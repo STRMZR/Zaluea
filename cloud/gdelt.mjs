@@ -2,6 +2,7 @@
 // Data: The GDELT Project, https://www.gdeltproject.org/
 import {inflateRawSync} from 'node:zlib';
 import {macroRole,outletsNeeded} from './macro.mjs';
+import {backlog,keep as worthKeeping} from './news.mjs';
 const min=60000,base='https://data.gdeltproject.org/gdeltv2/';
 export const stampTime=s=>Date.UTC(+s.slice(0,4),s.slice(4,6)-1,+s.slice(6,8),+s.slice(8,10),+s.slice(10,12)),timeStamp=t=>new Date(t).toISOString().replace(/\D/g,'').slice(0,14);
 const kinds=[
@@ -25,13 +26,13 @@ export function classify(t){if(t.length<25||t.length>240||noise.test(t))return n
 // One zip entry -> article rows that pass the topic filter.
 export function readFile(buf,at){
  if(buf.readUInt32LE(0)!==0x04034b50)throw Error('Unexpected GDELT file');
- const start=30+buf.readUInt16LE(26)+buf.readUInt16LE(28),raw=inflateRawSync(buf.subarray(start),{maxOutputLength:2e8}).toString('utf8'),out=[];let total=0;
+ const start=30+buf.readUInt16LE(26)+buf.readUInt16LE(28),raw=inflateRawSync(buf.subarray(start),{maxOutputLength:2e8}).toString('utf8'),out=[],index=[];let total=0;
  for(const line of raw.split('\n')){
   const c=line.split('\t');if(c[2]!=='1'||!/^https?:\/\//.test(c[4]||''))continue;total++;
   const t=tidy(line.match(/<PAGE_TITLE>(.*?)<\/PAGE_TITLE>/)?.[1]||''),role=t&&classify(t);
-  if(role)out.push({t,d:site(c[3]),u:c[4].slice(0,400),at,role});
+  if(role)out.push({t,d:site(c[3]),u:c[4].slice(0,400),at,role});if(t&&worthKeeping(t))index.push({t,d:site(c[3]),u:c[4].slice(0,400),at});
  }
- if(!total)throw Error('Empty GDELT file');return {rows:out,total};
+ if(!total)throw Error('Empty GDELT file');return {rows:out,index,total};
 }
 // A story counts when at least two outlets wrote their own headline. The same headline on many sites is one copy.
 export function stories(pool,old=[],covered=[],now=Date.now(),perDay=44,perRun=6,perRole=6){
@@ -57,12 +58,14 @@ export function gdeltFiles(s,now=Date.now()){
  for(let t=newest-(s?.from?7:3)*15*min;t<=newest;t+=15*min){const k=timeStamp(t);if(!(s?.from>k)&&!done.has(k)&&!(now-tried[k]<11.5*min))out.push(k)}
  return out.slice(-4);
 }
-export const gdeltDue=(s,now=Date.now())=>gdeltFiles(s,now).length>0;
-export async function gdelt(s,download,covered,now=Date.now()){
+export const gdeltDue=(s,now=Date.now())=>gdeltFiles(s,now).length>0||!s?.todo||s.todo.length>0;
+export async function gdelt(s,download,covered,now=Date.now(),store=()=>{}){
  const files=gdeltFiles(s,now),done=new Set(s.done||[]),tried=Object.fromEntries(Object.entries(s.tried||{}).filter(([k])=>now-stampTime(k)<3*60*min));
  s.from??=files[0];
  let pool=(s.pool||[]).filter(r=>now-r.at<12*60*min&&classify(r.t)===r.role),bad='';
- for(const k of files){tried[k]=now;try{const f=readFile(await download(base+k+'.gkg.csv.zip'),stampTime(k));pool.push(...f.rows);s.read=f.total;done.add(k);s.latest=now}catch(e){if(!/HTTP 404/.test(e.message))bad=(e.cause?.code||e.message)+' for '+k}}
+ for(const k of files){tried[k]=now;try{const f=readFile(await download(base+k+'.gkg.csv.zip'),stampTime(k));pool.push(...f.rows);store(f.index);s.read=f.total;done.add(k);s.latest=now}catch(e){if(!/HTTP 404/.test(e.message))bad=(e.cause?.code||e.message)+' for '+k}}
+ // Two older files a run until the past week is covered. A missing one is skipped.
+ for(const k of backlog(s,now).splice(0,2))try{store(readFile(await download(base+k+'.gkg.csv.zip'),stampTime(k)).index)}catch{}
  s.done=[...done].sort().slice(-14);s.tried=tried;s.pool=pool.sort((a,b)=>a.at-b.at).slice(-3000);
  const out=stories(s.pool,s.value||[],covered,now);
  if(bad)throw Error(bad);if(s.latest?now-s.latest>2*60*min:Object.keys(tried).length>=8)throw Error('No new GDELT file for 2 hours');

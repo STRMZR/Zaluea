@@ -6,6 +6,7 @@ import {compile,tracks} from '../meridian/reviewer.mjs';
 import {locate} from './places.mjs';
 import {gdelt,gdeltDue} from './gdelt.mjs';
 import {refresh} from './prices.mjs';
+import {save as saveNews} from './news.mjs';
 import {kept,owner} from './macro.mjs';
 import {bea,sources} from './sources.mjs';
 import {signature} from '../meridian/track.mjs';
@@ -81,7 +82,8 @@ async function main(dir){
   (async()=>{for(const c of Object.keys(F.series)){await task(c,120*min,async s=>{const b=await get(F.oilURL(c),s);return b==null?null:F.oil(b,c)});if(state.sources[c].fetched>=now)await wait(700)}})()
  ]);
  const titles=['world','shipping','shanghai','antara','brasil','astana'].flatMap(k=>state.sources[k]?.value||[]).map(x=>x.title);
- if(gdeltDue(state.sources.gdelt,now))await task('gdelt',min,s=>gdelt(s,download,titles,now));
+ const heard=[];if(gdeltDue(state.sources.gdelt,now))await task('gdelt',min,s=>gdelt(s,download,titles,now,r=>heard.push(...r)));
+ if(heard.length){saveNews(dir,heard,now);console.log('News index: '+heard.length+' headlines read, '+(state.sources.gdelt.todo?.length||0)+' older files to go')}
  const prices=load('prices.json',{}),book=load('paper.json',null);if(book?.start)prices.keep=new Date(book.start-400*864e5).toISOString().slice(0,10);
  const priced=await refresh(prices,get,now);store('prices.json',prices);if(priced.length)console.log('Prices: '+priced.join(', '));
  const view=compile(state,Date.now()),fresh=newReleases(state,view.facts).map(f=>({...f,...locate(f,state.sources.hazards?.value)}));

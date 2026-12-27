@@ -24,7 +24,7 @@ test('GDELT keeps transport and energy stories that two outlets wrote separately
  const two=stories([p(one,'a.com'),p(one,'b.com'),p('Drone strikes oil tanker in Red Sea off Yemen','reuters.com')],[],[],now);assert.equal(two.length,1);assert.equal(two[0].outlets,2);assert.match(two[0].url,/reuters/);
  assert.equal(stories([p(one,'a.com'),p('Drone strikes oil tanker in Red Sea off Yemen','reuters.com')],[],['Red Sea: drone hits oil tanker'],now).length,0,'already covered by another feed');
  assert.equal(stories([p(one,'a.com'),p('Drone strikes oil tanker in Red Sea off Yemen','reuters.com')],two,[],now).length,1,'not listed twice');
- const got=[],s={},file=zip(row('1','reuters.com','https://reuters.com/a',one)),dl=async u=>{got.push(u.match(/\d{14}/)[0]);if(u.includes('20261228174500')&&got.length<9)throw Error('HTTP 404');return file};
+ const got=[],s={todo:[]},file=zip(row('1','reuters.com','https://reuters.com/a',one)),dl=async u=>{got.push(u.match(/\d{14}/)[0]);if(u.includes('20261228174500')&&got.length<9)throw Error('HTTP 404');return file};
  await gdelt(s,dl,[],now);assert.deepEqual(got,['20261228170000','20261228171500','20261228173000','20261228174500']);
  assert.ok(!gdeltDue(s,now+3*60000),'nothing to ask for 3 minutes later');await gdelt(s,dl,[],now+12*60000);assert.deepEqual(got.slice(4),['20261228174500','20261228180000'],'only the late file and the next new one');
  got.push('x','x','x','x');await gdelt(s,dl,[],now+24*60000);assert.ok(s.done.includes('20261228174500'));assert.equal(new Set(s.done).size,s.done.length);

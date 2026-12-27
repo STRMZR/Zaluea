@@ -55,6 +55,10 @@ jobs:
       - name: Save to the data branch
         env: {TOKEN: '${{ github.token }}'}
         run: |
-          cd "$RUNNER_TEMP/data" && rm -rf .git && git init -q -b data && git add -A
-          git -c user.name=meridian-watcher -c user.email=actions@users.noreply.github.com commit -qm "Checked $(date -u +%FT%TZ)"
-          git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" data
+          # One commit with no history, but only changed files are uploaded.
+          cd "$RUNNER_TEMP/data" && rm -rf .git && git init -q
+          URL="https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          git fetch -q --depth 1 "$URL" data || true
+          git add -A
+          C=$(git -c user.name=meridian-watcher -c user.email=actions@users.noreply.github.com commit-tree "$(git write-tree)" -m "Checked $(date -u +%FT%TZ)")
+          git push -q -f "$URL" "$C:refs/heads/data"

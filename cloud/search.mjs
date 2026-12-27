@@ -5,6 +5,7 @@ import {allowed,sentences,story} from './read.mjs';
 import {book} from './market.mjs';
 import {named} from './world.mjs';
 import {tidy} from './gdelt.mjs';
+import {load as loadNews} from './news.mjs';
 const hour=36e5,day=24*hour,agent='MeridianPersonal/1.0';
 const subject={'prices:oil':['"oil prices"','oil|crude|brent'],'prices:PROPANE':['"propane prices"','propane'],'prices:NATGAS':['"natural gas prices"','natural gas|gas price'],'prices:METALS':['("copper prices" OR "metal prices" OR "iron ore prices")','copper|metal|iron ore'],'prices:FOOD':['("wheat prices" OR "corn prices" OR "grain prices" OR "soybean prices")','wheat|corn|grain|soy'],'prices:WOOD':['"lumber prices"','lumber'],'prices:TREASURY':['"Treasury yields"','treasur|yields'],'prices:USD':['"US dollar"','dollar']};
 // What to ask, and which words a useful headline must contain.
@@ -26,13 +27,13 @@ export function explain(found,p,must){
  const out=Object.entries(by).map(([cause,l])=>({cause,outlets:new Set(l.map(x=>x.domain)).size,top:l[0]})).sort((a,b)=>b.outlets-a.outlets);
  return {read:found.length,gave,causes:out.filter(x=>x.cause!=='Another reason given in the press'||x.outlets>=2).slice(0,5)};
 }
-export function confirm(found,title){const same=found.filter(a=>{const o=overlap(a.title,title);return o.n>=3&&o.share>=.4}),denial=found.find(a=>{const o=overlap(a.title,title);return o.n>=2&&/\b(?:den(?:y|ies|ied)|false (?:claim|report)|hoax|debunk\w*|refut\w+|no evidence)\b/i.test(a.title)&&!/\b(?:den(?:y|ies|ied)|refut\w+)\b/i.test(title)});return {outlets:new Set(same.map(a=>a.domain)).size,denial:denial?{title:tidy(denial.title).slice(0,180),url:denial.url,domain:denial.domain}:null}}
+export function confirm(found,title){const same=found.filter(a=>{const o=overlap(a.title,title);return o.n>=3&&o.share>=.4}),copies=Math.max(0,...same.map(a=>a.copies||1)),denial=found.find(a=>{const o=overlap(a.title,title);return o.n>=2&&/\b(?:den(?:y|ies|ied)|false (?:claim|report)|hoax|debunk\w*|refut\w+|no evidence)\b/i.test(a.title)&&!/\b(?:den(?:y|ies|ied)|refut\w+)\b/i.test(title)});return {outlets:new Set(same.map(a=>a.domain)).size,copies,denial:denial?{title:tidy(denial.title).slice(0,180),url:denial.url,domain:denial.domain}:null}}
 const eventQuery=t=>{const n=named(t).slice(0,2).map(x=>x.name).filter(x=>!/^(?:European Union|United States)$/.test(x)),drop=new Set(n.join(' ').toLowerCase().split(' ')),w=[...new Set((t.toLowerCase().match(/[a-z]{5,}/g)||[]).filter(x=>!drop.has(x)&&![...drop].some(d=>x.slice(0,5)===d.slice(0,5))&&!/^(?:after|before|against|warns?|potential|accuses|ahead|other|their|under|about|officials?|which|could|would)$/.test(x)))].slice(0,3-Math.min(1,n.length)+1);return [...n.map(x=>'"'+x+'"'),...w].slice(0,4).join(' ')};
-// Two searches a run at most, and the same thing no more often than every few hours. The heaviest open question goes first.
-export function plan(why,events,done={},now=Date.now(),max=2){
- const jobs=[];for(const p of why?.open||[]){const x=question(p,now);if(x)jobs.push({id:'why:'+p.id+(p.asof?':'+p.asof:''),kind:'why',p,...x,every:p.asof?12*hour:4*hour,s:p.impact+30})}
- for(const e of (events||[]).filter(e=>e.level==='Major'&&now-e.at<2*day&&!/^(?:Central bank|Official statements|Sanctions)/.test(e.role||'')))jobs.push({id:'ev:'+e.id,kind:'event',e,q:eventQuery(e.title),from:e.at-day,to:now,every:8*hour,s:e.score});
- return jobs.filter(j=>{const d=done[j.id];return !d||now-d.tried>(d.error?Math.min(4*hour,20*6e4*2**Math.min(4,d.fails||1)):j.every)}).sort((a,b)=>b.s-(done[b.id]?20:0)-a.s+(done[a.id]?20:0)).slice(0,max);
+// Three searches a run at most, and the same thing no more often than once an hour. The heaviest open question goes first.
+export function plan(why,events,done={},now=Date.now(),max=3){
+ const jobs=[];for(const p of why?.open||[]){const x=question(p,now);if(x)jobs.push({id:'why:'+p.id+(p.asof?':'+p.asof:''),kind:'why',p,...x,every:hour,s:p.impact+30})}
+ for(const e of (events||[]).filter(e=>e.level==='Major'&&now-e.at<2*day&&!/^(?:Central bank|Official statements|Sanctions)/.test(e.role||'')))jobs.push({id:'ev:'+e.id,kind:'event',e,q:eventQuery(e.title),from:e.at-day,to:now,every:hour,s:e.score});
+ return jobs.filter(j=>{const d=done[j.id];return !d||!d.at||now-d.tried>j.every}).sort((a,b)=>b.s-(done[b.id]?20:0)-a.s+(done[a.id]?20:0)).slice(0,max);
 }
 // Open one page the search found. The site's own rules decide, and publishers known to refuse or charge for automated reading are never opened.
 const closed=/(?:^|\.)(?:bbc\.(?:co\.uk|com)|nytimes\.com|wsj\.com|ft\.com|bloomberg\.com|reuters\.com|washingtonpost\.com|economist\.com|theathletic\.com|barrons\.com|marketwatch\.com|businessinsider\.com|telegraph\.co\.uk|thetimes\.co\.uk|latimes\.com|cnn\.com|apnews\.com|theguardian\.com|cnbc\.com)$/i;
@@ -42,17 +43,18 @@ export async function openPage(url,must,get=get0){
  const g=await get(url);if(!g.ok||g.headers?.get?.('tdm-reservation')==='1'||new URL(g.url||url).hostname.replace(/^www\./,'')!==u.hostname.replace(/^www\./,''))return null;const h=await g.text();if(h.length>5e6||/<meta[^>]+(?:tdm-reservation|noai)[^>]*>/i.test(h))return null;
  const re=new RegExp(must,'i'),all=sentences(story(h)),n=s=>s.split(/\s+/).length,q=all.find(s=>n(s)<=26&&re.test(s)&&/\b(?:because|due to|caused by|after|as|amid|driven by|on (?:fears|concerns))\b/i.test(s)&&(s.match(/["“”]/g)||[]).length%2===0);return q?{quote:q,domain:u.hostname.replace(/^www\./,'')}:null;
 }
-export async function run({why,events,old,now=Date.now(),get=get0,wait=ms=>new Promise(r=>setTimeout(r,ms))}){
- const done=Object.fromEntries(Object.entries(old?.done||{}).filter(([,d])=>now-d.tried<4*day)),log=[],jobs=plan(why,events,done,now);let first=true;
+// Our own index answers first. The wider GDELT search adds to it when it is up, and is left alone for a while after it fails.
+export async function run({why,events,old,index=()=>[],now=Date.now(),get=get0,far=u=>fetch(u,{signal:AbortSignal.timeout(45000),headers:{'User-Agent':agent}})}){
+ const done=Object.fromEntries(Object.entries(old?.done||{}).filter(([,d])=>now-d.tried<4*day)),api={...(old?.api||{})},log=[],jobs=plan(why,events,done,now);
  for(const j of jobs){
-  if(!first)await wait(7000);first=false;const was=done[j.id];
-  try{
-   let b;for(let i=0;i<2;i++){const r=await get(newsURL(j.q,j));b=await r.text();if(r.status!==429&&!/limit requests/i.test(b))break;if(!i)await wait(9000)}
-   const found=articles(b),base={kind:j.kind,q:j.q,at:Date.now(),tried:now,fails:0,error:null};
-   if(j.kind==='why'){const x=explain(found,j.p,j.must);for(const c of x.causes.slice(0,2)){try{const page=await openPage(c.top.url,j.must,get);if(page){c.quote=page;break}}catch{}}done[j.id]={...base,...x};log.push(j.p.title+': '+x.read+' articles, '+x.gave+' give a reason')}
-   else{const x=confirm(found,j.e.title);done[j.id]={...base,read:found.length,...x};log.push(j.e.title.slice(0,60)+': '+x.outlets+' outlets'+(x.denial?', one denial':''))}
-  }catch(e){done[j.id]={...(was||{kind:j.kind}),tried:now,fails:(was?.fails||0)+1,error:String(e.cause?.code||e.message).slice(0,120)};log.push('failed: '+done[j.id].error)}
+  const re=j.must&&new RegExp(j.must,'i'),up=/(?:rise|rose|surg|jump|climb|gain|soar|rall|high|up\b)/i,down=/(?:fall|fell|drop|slid|tumbl|slump|plung|sink|low|down\b)/i,own=index(j.from,j.to).filter(a=>j.kind==='event'?overlap(a.title,j.e.title).n>=2:re.test(a.title)&&(j.up==null||(j.up?up:down).test(a.title)));
+  let found=own,wide=false;
+  if(!(api.next>now)&&!wide)try{const r=await far(newsURL(j.q,j)),b=await r.text();if(r.status===429)throw Error('Asked to slow down');found=[...own,...articles(b).filter(a=>!own.some(o=>o.title===a.title))];wide=true;api.fails=0;api.error=null;api.at=Date.now();api.next=now+6e4}
+  catch(e){api.fails=(api.fails||0)+1;api.error=String(e.cause?.code||e.message).slice(0,120);api.next=now+Math.min(6*hour,15*6e4*2**Math.min(5,api.fails))}
+  const base={kind:j.kind,q:j.q,at:Date.now(),tried:now,wide};
+  if(j.kind==='why'){const x=explain(found,j.p,j.must);for(const c of x.causes.slice(0,2)){try{const page=c.top.url&&await openPage(c.top.url,j.must,get);if(page){c.quote=page;break}}catch{}}done[j.id]={...base,...x};log.push(j.p.title+': '+x.read+' headlines, '+x.gave+' give a reason'+(x.causes.some(c=>c.quote)?', one page opened':''))}
+  else{const x=confirm(found,j.e.title);done[j.id]={...base,read:found.length,...x};log.push(j.e.title.slice(0,60)+': '+x.outlets+' outlets'+(x.denial?', one denial':''))}
  }
- return {out:{at:now,done},log};
+ return {out:{at:now,api,done},log};
 }
-if(process.argv[1]===new URL(import.meta.url).pathname){const dir=process.argv[2]||'data',load=(f,d)=>{try{return JSON.parse(fs.readFileSync(dir+'/'+f,'utf8'))}catch{return d}},{out,log}=await run({why:load('why.json',null),events:load('events.json',{}).events,old:load('search.json',null)});fs.writeFileSync(dir+'/search.json',JSON.stringify(out));console.log(log.length?'Searched the web. '+log.join(' | '):'Nothing new to search for.')}
+if(process.argv[1]===new URL(import.meta.url).pathname){const dir=process.argv[2]||'data',load=(f,d)=>{try{return JSON.parse(fs.readFileSync(dir+'/'+f,'utf8'))}catch{return d}},{out,log}=await run({why:load('why.json',null),events:load('events.json',{}).events,old:load('search.json',null),index:(a,b)=>loadNews(dir,a,b)});fs.writeFileSync(dir+'/search.json',JSON.stringify(out));console.log(log.length?'Searched. '+log.join(' | ')+(out.api.error?' | wider search: '+out.api.error:''):'Nothing new to search for.')}
