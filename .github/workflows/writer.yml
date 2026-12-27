@@ -9,7 +9,7 @@ jobs:
   write:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -28,15 +28,15 @@ jobs:
           path: |
             ~/meridian-writer
             cloud/cpu/node_modules
-          key: writer-00fe7986-${{ hashFiles('cloud/cpu/package-lock.json') }}
+          key: writer-03b74727-${{ hashFiles('cloud/cpu/package-lock.json') }}
       - name: Write the reviews
         if: steps.new.outputs.work == 'yes'
-        env: {MERIDIAN_WRITE_SECONDS: '240'}
+        env: {MERIDIAN_WRITE_SECONDS: '300'}
         run: |
           [ -d cloud/cpu/node_modules ] || npm ci --prefix cloud/cpu --ignore-scripts --omit=optional --no-audit --no-fund
           M="$HOME/meridian-writer/model.gguf"; mkdir -p "$HOME/meridian-writer"
-          [ -f "$M" ] || curl -fsSL --retry 2 --max-time 400 'https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf' -o "$M"
-          echo "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4  $M" | sha256sum -c - || { rm -f "$M"; exit 1; }
+          [ -f "$M" ] || curl -fsSL --retry 2 --max-time 400 'https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf' -o "$M"
+          echo "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8  $M" | sha256sum -c - || { rm -f "$M"; exit 1; }
           MERIDIAN_WRITER="$M" node cloud/write.mjs "$RUNNER_TEMP/data" "$RUNNER_TEMP/notes/notes.json"
       - name: Save to the notes branch
         if: steps.new.outputs.work == 'yes'
