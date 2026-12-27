@@ -140,6 +140,13 @@ function hazards({items,now}){
  return out;
 }
 // What the finding changes. Short-lived causes count for less in the paper account.
+// What a web search found is added as reported evidence. It can raise a cause, but only a source of record can make it stated.
+export function addSearch(p,found){
+ const d=found?.done?.['why:'+p.id+(p.asof?':'+p.asof:'')];if(!d||d.error&&!d.at)return p;
+ for(const x of d.causes||[]){let c=p.causes.find(c=>c.name===x.cause);if(!c){c={name:x.cause,score:0,label:'Unlikely',for:[],against:[]};p.causes.push(c)}
+  const w=x.outlets>=4?2.5:x.outlets>=2?1.75:1;c.for.push({t:(x.outlets>1?n(x.outlets)+' outlets give':'One outlet gives')+' this reason, such as “'+x.top.title+'”',how:'reported',url:safeURL(x.top.url)});if(x.quote)c.for.push({t:x.quote.domain+' writes: “'+x.quote.quote+'”',how:'reported',url:safeURL(x.top.url)});
+  c.score=+(c.score+w).toFixed(1);if(c.label!=='Stated')c.label=c.score>=3?'Likely':c.score>=1?'Possible':'Unlikely'}
+ order(p.causes);p.searched={at:d.at,read:d.read,gave:d.gave,text:d.read?'The lead searched worldwide news and got '+d.read+' articles. '+(d.gave?d.gave+' '+are(d.gave,'gives','give')+' a reason in the headline.':'None gives a clear reason in its headline.'):'The lead searched worldwide news and found nothing on this.'};return p}
 function settle(p){
  const strong=p.causes.filter(c=>rank[c.label]>=3),c=strong[0]||p.causes.find(c=>c.label==='Possible'),also=strong[1],q=x=>(/^(?:Holiday|Threat|Decision|System)/.test(x)?'a ':'')+x.charAt(0).toLowerCase()+x.slice(1);
  p.best=c?.name||'';p.label=c?.label||'Unexplained';
@@ -151,14 +158,14 @@ function settle(p){
 const cap=x=>Math.max(1,Math.min(100,Math.round(x)));
 const topic={'A broad move in the dollar':['economy','Is it just the dollar?'],'News from the country itself':['economy','Did something happen there?'],'Metal supply or demand news':['metals','Is there supply or demand news?'],'Harvest or export news':['food','Is there harvest or export news?'],'Holiday travel peak':['airports','Is this just holiday traffic?'],'Fewer open routes':['airspace','Are routes into the area restricted?'],'Trouble along the flight paths':['flights','Is anything in the way of flights heading there?'],'Weather at the airports':['hazards','Is weather causing it?'],'Short staffing':['airports','Is it staffing?'],'Threat to Middle East supply or shipping':['vessels','Is a threat to shipping behind the price move?'],'Low US stocks':['petroleum','Did US stocks drop?'],'Cold weather raising heating demand':['petroleum','Is it cold weather?']};
 const answer=c=>{const a=c.for[0],b=c.against[0];return (c.label==='Unlikely'?'Probably not. ':c.label==='Stated'?'Yes. ':c.label==='Likely'?'Likely. ':c.label==='Possible'?'Possibly. ':'I have nothing on that. ')+[c.label==='Unlikely'?b?.t:a?.t,c.label==='Unlikely'?'':b?'Against it: '+b.t:''].filter(Boolean).join(' ')};
-export function investigate({items,reports=[],state={},market,series={},wx={},events=[],old,now=Date.now()}){
+export function investigate({items,reports=[],state={},market,series={},wx={},events=[],search=null,old,now=Date.now()}){
  const was=new Map((old?.open||[]).map(p=>[p.id,p])),heard=remember(items,old?.heard,now),lines=routes(items,reports,now),found=[...airports({items,reports,wx,now,lines}),...prices({state,market,series,now,heard}),...markets({market,series,events,now}),...hazards({items,now})];
  // Macro weight decides the order. Airport trouble is real for travelers but small for the world economy.
  for(const p of found){p.impact??=cap(p.kind==='airports'?20+p.members.length*3+Math.min(10,p.rank):p.id==='prices:oil'?62+(p.chance.p<.05?12:0):p.kind==='prices'?42:p.rank>1?48:8);p.level=level(p.impact)}
  found.sort((a,b)=>b.impact-a.impact||b.rank-a.rank);found.splice(8);
- const open=found.map(p=>{settle(p);const w=was.get(p.id);p.since=w?.since||now;p.history=w?.history||[];if(!w||w.verdict!==p.verdict)p.history=[...p.history,{at:now,text:p.verdict}].slice(-6);p.at=w&&w.verdict===p.verdict&&w.title===p.title?w.at:now;p.first=w?.first||p.expect?.by||null;
+ const open=found.map(p=>{addSearch(p,search);settle(p);const w=was.get(p.id);p.since=w?.since||now;p.history=w?.history||[];if(!w||w.verdict!==p.verdict)p.history=[...p.history,{at:now,text:p.verdict}].slice(-6);p.at=w&&w.verdict===p.verdict&&w.title===p.title?w.at:now;p.first=w?.first||p.expect?.by||null;
   if(p.first&&now>p.first+2*hour)p.late='It has already lasted longer than first expected ('+time(p.first)+').';
-  const talk=p.causes.filter(c=>topic[c.name]).slice(0,5).map((c,i)=>({from:'lead',to:topic[c.name][0],q:p.title+'. '+topic[c.name][1],a:answer(c),i}));p.talk=talk.map(({i,...m})=>{const t=(w?.talk||[]).find(x=>x.q===m.q&&x.a===m.a);return t||{...m,at:now-(9-i)*1000,done:now-(9-i)*1000+500,url:''}});return p});
+  const talk=(p.searched?[{from:'lead',to:p.track,q:p.title+'. Search the web for the reason.',a:p.searched.text+(p.causes[0]?.for.some(e=>/outlets? gives? this reason/.test(e.t))?' The best supported is '+p.causes[0].name.toLowerCase()+'.':''),i:8}]:[]).concat(p.causes.filter(c=>topic[c.name]).slice(0,5).map((c,i)=>({from:'lead',to:topic[c.name][0],q:p.title+'. '+topic[c.name][1],a:answer(c),i})));p.talk=talk.map(({i,...m})=>{const t=(w?.talk||[]).find(x=>x.q===m.q&&x.a===m.a);return t||{...m,at:now-(9-i)*1000,done:now-(9-i)*1000+500,url:''}});return p});
  const ended=[...was.values()].filter(p=>!open.some(x=>x.id===p.id)).map(p=>({id:p.id,title:p.title,verdict:p.verdict,label:p.label,since:p.since,ended:now,result:!p.first?'It ended.':now<=p.first+2*hour?'It ended by the time expected.':'It lasted longer than expected.',held:!p.first||now<=p.first+2*hour}));
  return {at:now,open,heard,lines,past:[...ended,...(old?.past||[])].filter(p=>now-p.ended<14*day).slice(0,40)};
 }
@@ -170,7 +177,7 @@ async function main(dir){
  // The weather service publishes about hourly. One small request, at most every 20 minutes or when a new airport is delayed.
  if(codes.length&&(now-wxAt>20*6e4||codes.some(c=>!(c in wx))&&now-wxAt>5*6e4))try{const r=await fetch('https://aviationweather.gov/api/data/metar?format=raw&ids='+codes.map(icao).join(','),{signal:AbortSignal.timeout(20000),headers:{'User-Agent':'MeridianPersonal/1.0'}});if(!r.ok)throw Error('HTTP '+r.status);wx={};for(const l of (await r.text()).split('\n')){const w=weather(l);if(w&&!wx[w.code])wx[w.code]=w}wxAt=now;console.log('Airport weather for',Object.keys(wx).join(' ')||'none')}catch(e){console.warn('Airport weather unavailable:',e.message)}
  if(now-wxAt>2*hour)wx={};
- const out=investigate({items,reports:load('reports.json',[]),state:load('state.json',{}),market:load('market.json',null),series:load('prices.json',{}).series,events:load('events.json',{}).events,wx,old,now});
+ const out=investigate({items,reports:load('reports.json',[]),state:load('state.json',{}),market:load('market.json',null),series:load('prices.json',{}).series,events:load('events.json',{}).events,search:load('search.json',null),wx,old,now});
  fs.writeFileSync(dir+'/why.json',JSON.stringify({...out,wx,wxAt}));for(const p of out.open)console.log('Pattern:',p.impact,p.title,'|',p.verdict);
 }
 if(process.argv[1]===new URL(import.meta.url).pathname)await main(process.argv[2]||'data');

@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: {node-version: 24}
-      - run: node --test meridian/test.mjs cloud/test.mjs cloud/market.test.mjs cloud/why.test.mjs cloud/macro.test.mjs
+      - run: node --test meridian/test.mjs cloud/test.mjs cloud/market.test.mjs cloud/why.test.mjs cloud/macro.test.mjs cloud/search.test.mjs
       - name: Check the sources
         run: |
           mkdir -p "$RUNNER_TEMP/data"
@@ -48,6 +48,7 @@ jobs:
       - name: Look for causes, then update the paper account
         run: |
           node cloud/events.mjs "$RUNNER_TEMP/data" || echo "Event record not updated this time"
+          timeout 100s node cloud/search.mjs "$RUNNER_TEMP/data" || echo "No web search this time"
           node cloud/why.mjs "$RUNNER_TEMP/data" || echo "Causes not updated this time"
           node cloud/market.mjs "$RUNNER_TEMP/data" || echo "Paper account not updated this time"
           node cloud/digest.mjs "$RUNNER_TEMP/data" || echo "Chat file not updated this time"

@@ -86,7 +86,7 @@ async function main(dir){
   }
  }finally{await model?.close()}
  reports=[...batch,...reports].sort((a,b)=>b.releasedAt-a.releasedAt).filter(r=>eligible(r)&&(r.level==='important'||Date.now()-r.releasedAt<864e5));
- reports=present(reports,current.items);
+ reports=present(reports,current.items,load('search.json',null));
  const pins=updatePins(pinned,reports,current.items);
  console.log('Pins',pins.map(p=>p.title+' ('+p.links.length+')').join(' | ')||'none');
  queue=[];

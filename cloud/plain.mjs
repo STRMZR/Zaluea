@@ -55,9 +55,10 @@ export function plain(r){
 }
 const urgent=(r,p)=>r.priority>=2||p.stop||p.delay>=60;
 // Adds wording, plus questions and links that a source field can answer.
-export function present(reports,items){
+export function present(reports,items,search=null){
  const rows=reports.map(r=>({r,p:plain(r)})),status=new Map(items.filter(x=>x.role==='Airport disruptions').map(x=>[x,plain(x)]).filter(([,p])=>p.status).map(([x,p])=>[p.code,{x,p}])),here=new Set(reports.map(r=>r.id)),spots=new Map(items.filter(x=>x.area).map(x=>[x.id,{place:x.place,lat:x.lat,lon:x.lon,area:true}]));
  return rows.map(({r,p})=>{
+  r={...r};delete r.outlets;
   const talk=[],links=[];
   if(r.was?.num){const kept=!r.was.ends||!r.ends||r.was.ends===r.ends;talk.push({from:'lead',to:r.track,q:'What changed from FAA advisory '+r.was.num+'?',a:(r.was.basis==='same name'?'It has the same name, so it appears to replace it. ':'It replaces it. ')+(kept?'The published end time did not change.':'The end time moved from '+time(r.was.ends)+' to '+time(r.ends)+'.')})}
   if(p.delay>=60){const s=status.get(p.code);talk.push({from:'lead',to:s?'airports':r.track,q:'Does FAA airport status also show the '+p.where+' delay?',a:s?'Yes. It lists an average of '+span(s.p.status)+'; the notice said '+span(p.delay)+' when it was posted. Both come from the FAA, so this counts as one source.':'No matching entry in the latest check.',url:s?s.x.url:r.url});if(s&&here.has(s.x.id))links.push({id:s.x.id,why:'The same airport in two FAA lists. This is one source.'})}
@@ -66,6 +67,9 @@ export function present(reports,items){
    talk.push({from:'lead',to:r.track,q:'I want “'+r.title.slice(0,110)+'” read in full. What stands out?',a:'“'+a.quote+'”',at:a.at,done:a.at+1},{from:'lead',to:r.track,q:'I read it too. Does it say '+a.ask+'?',a:a.reply?'Yes: “'+a.reply+'”':a.open?'It touches on that. Open the source for the wording.':'I found nothing on that in the article.',at:a.at+2,done:a.at+3});
    review='Read in full by the manager and the lead.'+(a.reply?' On '+a.ask+': “'+a.reply+'”':'')+' This is one publisher\'s account.';
   }
+  // For major events the lead checks how many outlets carry the story, and whether anyone denies it.
+  const net=search?.done?.['ev:'+r.id],out=net?.at?net.outlets:0;if(net?.at&&(out>=2||net.denial))review=[review,out>=2?'Searched the web: '+out+' outlets carry this.':'',net.denial?'One report disputes it: “'+net.denial.title+'” ('+net.denial.domain+').':''].filter(Boolean).join(' ');
+  if(out)r={...r,outlets:out};
   return {...r,...spots.get(r.id),track:owner(r,r.track),review,headline:p.headline.slice(0,140),text:p.text.slice(0,900),...(p.where?{place:p.where}:{}),delay:p.delay,level:urgent(r,p)?'important':'routine',impact:weigh({...r,delay:p.delay||p.status}),links,talk:talk.map(m=>({url:r.url,...m,ref:r.id,at:m.at||r.at,done:m.done||r.at+1}))};
  });
 }

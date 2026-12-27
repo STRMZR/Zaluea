@@ -58,7 +58,7 @@ export function reply(raw,ctx,past={}){
   const rest=f.reports.slice(1,5).map(x=>x.r).filter(r=>r.title!==best.title),why=has(q,/\bwhy|cause|reason/i),a=best.article;
   return {say:[best.title+'. '+best.text,why&&a?.reply?'I asked for '+a.ask+'. The article says: “'+a.reply+'”':why?'I have no stated cause beyond that, so I won\'t guess at one.':'',best.pin?best.pin.why+' '+best.pin.text:'',rest.length?'I have '+rest.length+(rest.length===4?' or more':'')+' other '+(rest.length===1?'report':'reports')+' that may fit.':''].filter(Boolean),links:[item(best),...rest.map(item)],ask:['What matters right now?',...(main[0]?['Why: '+main[0].title+'?']:[])],sure:!why||!!a?.reply,topic:best.id};
  }
- return out(['I have nothing on that in what I\'m watching. I only follow transport, energy, disasters and government action from the last few days.','For an open question like this, continue in Claude or ChatGPT below. They get this chat and everything I know right now.'],{sure:false,ask:['What matters right now?','What are you unsure about?']});
+ return out(['I have nothing on that in what I\'m watching, so I am looking online.','For an open question like this, continue in Claude or ChatGPT below. They get this chat and everything I know right now.'],{sure:false,ask:['What matters right now?','What are you unsure about?']});
 }
 export const live='https://raw.githubusercontent.com/STRMZR/Zaluea/data/lead.md';
 // Hands the chat to a full AI, with the live file it should read first.
