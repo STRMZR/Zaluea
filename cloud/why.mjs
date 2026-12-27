@@ -146,7 +146,7 @@ export function addSearch(p,found){
  for(const x of d.causes||[]){let c=p.causes.find(c=>c.name===x.cause);if(!c){c={name:x.cause,score:0,label:'Unlikely',for:[],against:[]};p.causes.push(c)}
   const w=x.outlets>=4?2.5:x.outlets>=2?1.75:1;c.for.push({t:(x.outlets>1?n(x.outlets)+' outlets give':'One outlet gives')+' this reason, such as “'+x.top.title+'”',how:'reported',url:safeURL(x.top.url)});if(x.quote)c.for.push({t:x.quote.domain+' writes: “'+x.quote.quote+'”',how:'reported',url:safeURL(x.top.url)});
   c.score=+(c.score+w).toFixed(1);if(c.label!=='Stated')c.label=c.score>=3?'Likely':c.score>=1?'Possible':'Unlikely'}
- order(p.causes);p.searched={at:d.at,read:d.read,gave:d.gave,text:d.read?'The lead searched worldwide news and got '+d.read+' matching headlines. '+(d.gave?d.gave+' '+are(d.gave,'gives','give')+' a reason in the headline.':'None gives a clear reason in its headline.'):'The lead searched worldwide news and found nothing on this.'};return p}
+ order(p.causes);p.searched={at:d.at,read:d.read,gave:d.gave,text:d.read?'The lead searched worldwide news and got '+d.read+' matching '+(d.read===1?'headline':'headlines')+'. '+(d.gave?d.gave+' '+are(d.gave,'gives','give')+' a reason in the headline.':'None gives a clear reason in its headline.'):'The lead searched worldwide news and found nothing on this.'};return p}
 function settle(p){
  const strong=p.causes.filter(c=>rank[c.label]>=3),c=strong[0]||p.causes.find(c=>c.label==='Possible'),also=strong[1],q=x=>(/^(?:Holiday|Threat|Decision|System)/.test(x)?'a ':'')+x.charAt(0).toLowerCase()+x.slice(1);
  p.best=c?.name||'';p.label=c?.label||'Unexplained';
