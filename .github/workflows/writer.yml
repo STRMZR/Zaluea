@@ -31,7 +31,7 @@ jobs:
           key: writer-03b74727-${{ hashFiles('cloud/cpu/package-lock.json') }}
       - name: Write the reviews
         if: steps.new.outputs.work == 'yes'
-        env: {MERIDIAN_WRITE_SECONDS: '300'}
+        env: {MERIDIAN_WRITE_SECONDS: '240'}
         run: |
           [ -d cloud/cpu/node_modules ] || npm ci --prefix cloud/cpu --ignore-scripts --omit=optional --no-audit --no-fund
           M="$HOME/meridian-writer/model.gguf"; mkdir -p "$HOME/meridian-writer"

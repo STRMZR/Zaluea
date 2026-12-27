@@ -14,7 +14,8 @@ test('invented facts are sent back once, then dropped, and running out of time k
  let calls=0;const lie={review:'A drone hit an oil tanker and 14 sailors died near Portugal, a military operation.',unknown:'Nothing else is known here.',brief:'',watch:''},ai={ask:async(s,i)=>{calls++;if(calls===2)assert.match(i,/material does not say/);return lie}};
  const n=await write({view:view([r('a')]),notes:{},ai});assert.equal(n.rejected,1);assert.equal(n.byId.a.text,undefined);
  const puff={...good,review:'A drone hit an oil tanker off Yemen, a significant escalation of tensions in the area.'},p=await write({view:view([r('a')]),notes:{},ai:{ask:async()=>puff}});assert.equal(p.byId.a.text,undefined,'judgements of its own are refused too');
- const late=await write({view:view([r('a')]),notes:{},ai,deadline:0});assert.equal(late.left,1);assert.equal(late.byId.a,undefined);
+ const late=await write({view:view([r('a')]),notes:{},ai,deadline:0});assert.equal(late.left,1);assert.equal(late.lead,null,'a briefing that fails the check is not shown');
+ const slow=await write({view:view([r('a')]),notes:{},ai:{ask:async()=>good},deadline:0});assert.equal(slow.lead.text,good.brief,'the lead still writes when the managers ran out of time');assert.equal(late.byId.a,undefined);
 });
 test('a manager sees the source text and other outlets on the same event only',()=>{
  const rows=[{title:'Drone hits oil tanker off Yemen, UKMTO says',domain:'b.com'},{title:'Oil tanker hit by drone off Libya, crew safe',domain:'c.com'},{title:'Football scores',domain:'d.com'}],o=others(r('a'),rows);assert.deepEqual(o.map(x=>x.domain),['b.com']);
