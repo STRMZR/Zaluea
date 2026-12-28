@@ -4,7 +4,7 @@ import {inflateRawSync} from 'node:zlib';
 import {macroRole,outletsNeeded,weigh} from './macro.mjs';
 import {backlog,keep as worthKeeping} from './news.mjs';
 import {voice} from './voices.mjs';
-import {named} from './world.mjs';
+import {assault,named,talkOfForce} from './world.mjs';
 const min=60000,base='https://data.gdeltproject.org/gdeltv2/';
 export const stampTime=s=>Date.UTC(+s.slice(0,4),s.slice(4,6)-1,+s.slice(6,8),+s.slice(8,10),+s.slice(10,12)),timeStamp=t=>new Date(t).toISOString().replace(/\D/g,'').slice(0,14);
 const kinds=[
@@ -21,13 +21,14 @@ const stop=new Set('the and for are with from that this has have was were will i
 const stem=w=>w.length>5?w.replace(/(?:ing|ed|es|s)$/,''):w.replace(/s$/,''),words=t=>new Set((t.toLowerCase().normalize('NFKD').match(/[a-z0-9]{3,}/g)||[]).filter(w=>!stop.has(w)).map(stem));
 // Two headlines that name different places are different events, however alike the wording: a tanker hit off Saudi Arabia is not a tanker hit near Hormuz.
 const next_=[['Strait of Hormuz','Iran','Oman','UAE'],['Red Sea','Houthis','Yemen','Saudi Arabia'],['Hezbollah','Lebanon','Israel'],['Hamas','Gaza','Israel'],['Black Sea','Ukraine','Russia'],['Baltic Sea','Finland','Poland','Russia']];
-export function apart(a,b){const x=named(a).map(n=>n.name),y=named(b).map(n=>n.name);return x.length>0&&y.length>0&&!x.some(p=>y.includes(p)||next_.some(g=>g.includes(p)&&y.some(q=>g.includes(q))))}
+// A strike that has happened is a new story, never an update to the threats before it.
+export function apart(a,b){if(assault(a)&&talkOfForce(b)||assault(b)&&talkOfForce(a))return true;const x=named(a).map(n=>n.name),y=named(b).map(n=>n.name);return x.length>0&&y.length>0&&!x.some(p=>y.includes(p)||next_.some(g=>g.includes(p)&&y.some(q=>g.includes(q))))}
 export function alike(a,b){if(apart(a,b))return false;const x=words(a),y=words(b);let n=0;for(const w of x)if(y.has(w))n++;return n>=3&&n/Math.min(x.size,y.size)>=.5}
 // Near-identical headlines are treated as one original, so only clearly different wording counts as a second report.
 const same=(a,b)=>{const x=words(a),y=words(b);let n=0;for(const w of x)if(y.has(w))n++;return n/(x.size+y.size-n||1)>=.65};
 const plainTitle=t=>[...words(t)].sort().join(' ');
 const site=d=>{const p=String(d).toLowerCase().replace(/^www\./,'').split('.');return p.slice(-(p.length>2&&p.at(-2).length<=3?3:2)).join('.')};
-export function classify(t){if(t.length<25||t.length>240)return null;if(voice(t))return 'Leader statements';if(noise.test(t))return null;return event.test(t)&&kinds.find(([,re])=>re.test(t))?.[0]||macroRole(t)}
+export function classify(t){if(t.length<25||t.length>240)return null;if(assault(t))return 'Security coverage';if(voice(t))return 'Leader statements';if(noise.test(t))return null;return event.test(t)&&kinds.find(([,re])=>re.test(t))?.[0]||macroRole(t)}
 // One zip entry -> article rows that pass the topic filter.
 export function readFile(buf,at){
  if(buf.readUInt32LE(0)!==0x04034b50)throw Error('Unexpected GDELT file');
@@ -52,9 +53,11 @@ export function stories(pool,old=[],covered=[],now=Date.now(),perDay=44,perRun=6
  const read=rows=>{const byWording=new Map();for(const r of rows)if(!byWording.has(plainTitle(r.t)))byWording.set(plainTitle(r.t),r);const own=[];for(const r of byWording.values())if(!own.some(o=>o.d===r.d||same(o.t,r.t)))own.push(r);const sites=[...new Set(rows.map(r=>r.d))];return {own:own.length,sites:sites.sort((a,b)=>known.includes(b)-known.includes(a)).slice(0,5),count:sites.length,best:[...rows].sort((a,b)=>(known.includes(b.d)-known.includes(a.d))||a.at-b.at)[0]}};
  // The listed story that most of these headlines match, if any.
  const closest=(list,rows)=>{let best=-1,most=0;list.forEach((s,i)=>{const n=rows.some(r=>apart(s.title,r.t))?0:rows.filter(r=>alike(s.title,r.t)).length;if(n>most){most=n;best=i}});return best};
+ // A strike by or on a major power: two separate reports are enough, and no daily share holds it back.
+ const grave=t=>assault(t)&&weigh({title:t,role:'Security coverage',outlets:4}).score>=80,large=s=>grave(s.title)||!s.early&&weigh({title:s.title,role:s.role,outlets:s.outlets}).score>=80;
  const fresh=[],early=[];
  for(const g of groups){
-  const need=outletsNeeded[g.role]||2,i=closest(out,g.rows);
+  const need=g.rows.some(r=>grave(r.t))?2:outletsNeeded[g.role]||2,i=closest(out,g.rows);
   if(i>=0){
    const s=out[i],all=read(g.rows);if(s.early&&all.own>=need){delete s.early;Object.assign(s,{outlets:all.own,sites:all.sites,count:all.count})}
    // The newest headline takes over when the story has moved on. Its first report stays on record as "since".
@@ -70,7 +73,8 @@ export function stories(pool,old=[],covered=[],now=Date.now(),perDay=44,perRun=6
  const room=Math.min(perRun,perDay-out.filter(s=>now-s.at<864e5).length);
  // Each subject has its own daily share, so one war or one market cannot crowd out the rest.
  const used={};for(const s of out)if(now-s.at<864e5)used[s.role]=(used[s.role]||0)+1;
- const fits=s=>(used[s.role]=(used[s.role]||0)+1)<=perRole,sure=fresh.sort((a,b)=>b.outlets-a.outlets||b.count-a.count).filter(fits).slice(0,Math.max(0,room)),first=early.filter(fits).slice(0,Math.max(0,Math.min(3,room-sure.length,8-out.filter(s=>s.early).length)));
+ // The daily shares never hold back a story big enough to be Major.
+ const fits=s=>(used[s.role]=(used[s.role]||0)+1)<=perRole,ranked=fresh.sort((a,b)=>b.outlets-a.outlets||b.count-a.count),must=ranked.filter(large).slice(0,3),sure=[...must,...ranked.filter(s=>!must.includes(s)).filter(fits).slice(0,Math.max(0,room-must.length))],first=early.sort((a,b)=>large(b)-large(a)).filter(s=>large(s)||fits(s)).slice(0,Math.max(early.some(large)?1:0,Math.min(3,room-sure.length,8-out.filter(s=>s.early).length)));
  return [...out,...sure,...first].sort((a,b)=>b.at-a.at);
 }
 const force=/\b(?:strikes?|struck|attack\w*|bomb\w*|missiles?|drones?|shell\w*|mines?|explo\w+|fire|hit(?:s|ting)?|seiz\w+)\b/i;
@@ -88,7 +92,7 @@ export const gdeltDue=(s,now=Date.now())=>gdeltFiles(s,now).length>0||!s?.todo||
 export async function gdelt(s,download,covered,now=Date.now(),store=()=>{}){
  const files=gdeltFiles(s,now),done=new Set(s.done||[]),tried=Object.fromEntries(Object.entries(s.tried||{}).filter(([k])=>now-stampTime(k)<3*60*min));
  s.from??=files[0];
- let pool=(s.pool||[]).filter(r=>now-r.at<12*60*min&&classify(r.t)===r.role),bad='';
+ let pool=(s.pool||[]).map(r=>({...r,role:classify(r.t)})).filter(r=>r.role&&now-r.at<12*60*min),bad='';
  for(const k of files){tried[k]=now;try{const f=readFile(await download(base+k+'.gkg.csv.zip'),stampTime(k));pool.push(...f.rows);store(f.index);s.read=f.total;done.add(k);s.latest=now}catch(e){if(!/HTTP 404/.test(e.message))bad=(e.cause?.code||e.message)+' for '+k}}
  // Four older files a run until the past week is covered. A missing one is skipped.
  for(const k of backlog(s,now).splice(0,4))try{store(readFile(await download(base+k+'.gkg.csv.zip'),stampTime(k)).index)}catch{}
